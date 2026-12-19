@@ -26,6 +26,7 @@ const deny = () => {
   failures.push("blocked device");
   throw Error("no devices in tests");
 };
+require("electron").dialog.showMessageBox = deny;
 desktopCapturer.getSources = deny;
 systemPreferences.askForMediaAccess = deny;
 for (const key of ["type", "press", "click", "move", "scroll"])
@@ -111,12 +112,24 @@ async function test() {
   console.log("bar", await js("document.body.innerText.slice(0,140)"));
   await save("bar");
   assert.equal(await js("prefs.mode"), "chat");
+  await js('$("command").requestSubmit();$("go").click()');
+  await sleep(300);
+  assert.equal(await js("busy || voice"), false);
+  assert.deepEqual(failures, []);
   const options = async (m) => {
     await js('$("mode").click()');
     await wait(() => js('!$("settings").hidden'));
     if (m === "see") await save("settings");
-    await js('$("settings").elements.mode.value="' + m + '";$("save").click()');
+    await js(
+      '$("settings").elements.mode.value="' +
+        m +
+        '";$("modes").dispatchEvent(new Event("change"));$("save").click()',
+    );
     await wait(() => js('$("settings").hidden && prefs.mode==="' + m + '"'));
+    assert.equal(
+      await js("prefs.modelId"),
+      m === "see" ? "doubao" : "deepseek",
+    );
     await sleep(280);
   };
   const ask = async (text) => {

@@ -9,12 +9,13 @@ const MODEL = "deepseek-v4.1-flash-1214";
 const models = {
   deepseek: MODEL,
   doubao: "doubao-seed-evolving",
+  auto: "ark-code-latest",
 };
 function selectModel(mode, id) {
   if (
     !Object.hasOwn(modes, mode) ||
     !Object.hasOwn(models, id) ||
-    (mode === "act" && id !== "deepseek")
+    (mode === "act" && id === "auto")
   )
     throw Error("此模式不支持所选模型");
   return models[id];

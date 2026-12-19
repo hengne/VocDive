@@ -19,7 +19,7 @@ const propose = (steps) =>
 for (const mode of ["chat", "see", "act"])
   for (const modelId of Object.keys(plan.models)) {
     test(mode + " / " + modelId, async () => {
-      if (mode === "act" && modelId !== "deepseek") {
+      if (mode === "act" && modelId === "auto") {
         assert.throws(() => new DeepSeek("test", { mode, modelId }));
         return;
       }
@@ -43,7 +43,7 @@ for (const mode of ["chat", "see", "act"])
           assert.equal(url, plan.CHAT);
           assert.equal(opts.redirect, "error");
           assert.equal(b.model, plan.models[modelId]);
-          assert.equal("thinking" in b, true);
+          assert.equal("thinking" in b, modelId !== "auto");
           assert.equal("tools" in b, mode === "act");
           assert.equal(opts.body.includes("image_url"), mode !== "chat");
           return response({ content: "ok" });
@@ -141,7 +141,7 @@ test("no mutating action before confirmation", async () => {
   assert.equal(prompts, steps.length);
 });
 
-test("only the two selected subscription models are exposed", () => {
-  assert.deepEqual(Object.keys(plan.models), ["deepseek", "doubao"]);
+test("only the selected subscription models are exposed", () => {
+  assert.deepEqual(Object.keys(plan.models), ["deepseek", "doubao", "auto"]);
   assert.throws(() => new DeepSeek("fake", { modelId: "other" }));
 });

@@ -164,7 +164,9 @@ class DeepSeek {
                   tool_choice: "auto",
                 }
               : {}),
-            thinking: { type: "disabled" },
+            ...(this.model === plan.models.auto
+              ? {}
+              : { thinking: { type: "disabled" } }),
           }),
         });
         if (!res.ok)

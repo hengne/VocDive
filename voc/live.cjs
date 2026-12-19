@@ -21,6 +21,12 @@ async function ask(mode, text) {
     key,
     {
       mode,
+      modelId:
+        mode === "see"
+          ? "doubao"
+          : mode === "act" && process.argv[3] === "doubao"
+            ? "doubao"
+            : "deepseek",
       frame: async () => {
         assert.notEqual(mode, "chat");
         return frame;
@@ -38,6 +44,7 @@ async function ask(mode, text) {
       assert.equal(++requests, 1);
       const req = JSON.parse(init.body);
       assert.equal(!!req.tools, mode === "act");
+      log[mode + "Model"] = req.model;
       const r = await fetch(url, init);
       log[mode + "Status"] = r.status;
       return r;
@@ -93,7 +100,11 @@ async function voice() {
   }
   if (test === "all" || test === "act") {
     await ask("act", "点击蓝色按钮 B-713。请用 desktop 给出单个 click 坐标。");
-    assert.equal(log.suggestion[0].action, "click");
+    assert.equal(log.suggestion?.[0]?.action, "click");
+    assert(
+      Math.abs(log.suggestion[0].x - 500) < 120 &&
+        Math.abs(log.suggestion[0].y - 580) < 100,
+    );
     assert(
       Number.isFinite(log.suggestion[0].x) &&
         Number.isFinite(log.suggestion[0].y),
@@ -101,7 +112,13 @@ async function voice() {
   }
   console.log(JSON.stringify(log));
   fs.writeFileSync(
-    path.join(__dirname, "result-" + test + ".json"),
+    path.join(
+      __dirname,
+      "result-" +
+        test +
+        (process.argv[3] === "doubao" ? "-doubao" : "") +
+        ".json",
+    ),
     JSON.stringify(log, null, 2) + "\n",
   );
 })().catch((e) => {

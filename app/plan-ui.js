@@ -32,6 +32,7 @@ function displayModel() {
   $("activeModel").textContent = {
     deepseek: "DeepSeek Flash",
     doubao: "豆包 Seed",
+    auto: "方舟 Auto",
   }[prefs.modelId];
   $("identity").hidden = false;
   input.placeholder = {
@@ -55,10 +56,19 @@ function updateRights(rights) {
 function restrictModel() {
   const act = $("settings").elements.mode.value === "act";
   const select = $("planModel");
-  select.disabled = act;
-  if (act) select.value = "deepseek";
+  select.querySelector('[value="auto"]').disabled = act;
+  if (act && select.value === "auto") select.value = "deepseek";
 }
-$("modes").onchange = restrictModel;
+$("modes").onchange = () => {
+  const mode = $("settings").elements.mode.value;
+  $("planModel").value =
+    mode === prefs.mode
+      ? prefs.modelId
+      : mode === "see"
+        ? "doubao"
+        : "deepseek";
+  restrictModel();
+};
 async function openSettings() {
   expandIfCollapsed();
   if (voice || busy || playback || speaking) sky.send("stop");

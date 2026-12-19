@@ -8,7 +8,7 @@ const picture = fs
   .toString("base64");
 (async () => {
   const results = [];
-  for (const modelId of ["doubao"]) {
+  for (const modelId of ["doubao", "auto"]) {
     let answer, problem;
     const client = new DeepSeek(plan.credential(), {
       modelId,
@@ -27,7 +27,7 @@ const picture = fs
     console.log(client.model, answer);
   }
   fs.writeFileSync(
-    path.join(__dirname, "doubao-vision.json"),
+    path.join(__dirname, "selected-vision.json"),
     JSON.stringify(results, null, 2) + "\n",
   );
 })().catch((e) => {
