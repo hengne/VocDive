@@ -11,7 +11,9 @@ const key = require("./test-key.cjs")();
 const load = (name) => fs.readFileSync(path.join(root, name));
 const frame =
   "data:image/jpeg;base64," +
-  fs.readFileSync(path.join(__dirname, "fixture.jpg")).toString("base64");
+  fs
+    .readFileSync(path.join(__dirname, "../assets/fixture.jpg"))
+    .toString("base64");
 const log = { model: plan.MODEL, input: "synthetic", realActions: 0 };
 async function ask(mode, text) {
   let reply,

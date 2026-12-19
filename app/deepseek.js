@@ -107,6 +107,15 @@ class DeepSeek {
     try {
       this.arm?.();
       this.prepare?.();
+      if (this.mode === "act" && this.launchOnly) {
+        const outcome = await this.launchOnly(text, turn.signal);
+        if (!current()) return;
+        if (outcome) {
+          this.turn = null;
+          this.done(outcome);
+          return;
+        }
+      }
       const shot = await this.capture(turn);
       if (!shot) return;
       const messages = [
@@ -227,6 +236,7 @@ class DeepSeek {
           result = await this.act(steps);
         } catch (e) {
           if (!current()) return;
+          if (e.code === "MAC_ACCESS") throw e;
           if (/You took control|Cancelled|Action cancelled/.test(e.message)) {
             this.turn = null;
             this.cancel?.();

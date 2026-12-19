@@ -1205,3 +1205,26 @@ body.collapsed #command #stop:not([hidden]) {
   font-weight: 600;
   font-size: 13px;
 }
+
+#dot[data-state="Setup"] {
+  background: #dd8b09;
+}
+#command #gear.required,
+#rights button.required {
+  color: light-dark(#875000, #ffcd7a);
+  background: light-dark(#fff0ce, #502f10);
+}
+#testArk {
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 9%, transparent);
+  border-radius: 10px;
+  width: auto;
+  padding: 5px 9px;
+  font-size: 12px;
+}
+#testArk:disabled {
+  opacity: 0.5;
+}
+#keyNote {
+  overflow-wrap: anywhere;
+}

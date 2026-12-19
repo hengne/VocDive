@@ -4,7 +4,7 @@ const fs = require("fs"),
   path = require("path"),
   assert = require("node:assert/strict");
 const picture = fs
-  .readFileSync(path.join(__dirname, "fixture.jpg"))
+  .readFileSync(path.join(__dirname, "../assets/fixture.jpg"))
   .toString("base64");
 (async () => {
   const results = [];

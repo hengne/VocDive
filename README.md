@@ -6,7 +6,7 @@ Control your Mac with voice or text through Volcengine Ark Agent Plan. A floatin
 
 ## Download
 
-[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.2/VocDive-0.1.2-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.2)
+[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.3/VocDive-0.1.3-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.3)
 
 Use an Apple silicon Mac running macOS 13 or later. Sign in to a GitHub account with repository access. Open the disk image, drag VocDive to Applications, and eject the disk image. This build has an ad hoc signature and has not been notarized by Apple. macOS may block first launch.
 
@@ -24,11 +24,17 @@ VocDive uses [Electron safeStorage](https://www.electronjs.org/docs/latest/api/s
 
 ## Using VocDive
 
-VocDive starts in computer control with the microphone off. Click the microphone to stream audio to Doubao until you stop it. You can also type a task. Each task sends instructions and screenshots of your main display to Ark. Move private material off that display first. Settings offers DeepSeek V4.1 Flash 1214 and Doubao Seed Evolving for control.
+VocDive starts in computer control with the microphone off. Click the microphone to stream audio to Doubao until you stop it. You can also type a task. Screen tasks send instructions and screenshots of your main display to Ark. A direct request such as “Open Calculator” can launch a supported app without a screenshot. Move private material off that display first. Settings offers DeepSeek V4.1 Flash 1214 and Doubao Seed Evolving for control.
 
 The panel shows status and action prompts. Spoken requests and answers stay off the panel, even when muted. Doubao reads brief results aloud by default. A short conversation history stays in memory during the session. The app does not save a transcript file. An approval card may show proposed text before typing.
 
 Routine navigation, scrolling, pointer movement and opening common apps can run automatically. Sending, paying, deleting, typing and unfamiliar targets require review. Check the action and target before approving. Use the permissions buttons in Settings for Microphone, Screen Recording and Accessibility.
+
+## Check the connection and permissions
+
+Choose **Test Ark** in Settings to check the saved key with the selected model. This uses your plan for a short synthetic voice clip, speech recognition and a sample image. The test never opens your microphone or shares your display.
+
+**Set up** on the panel means that macOS has not granted all desktop permissions. Choose a highlighted button in Settings, enable the installed VocDive in System Settings, then quit and reopen it. Screen Recording allows screenshots. Accessibility allows mouse and keyboard input. Permission status may change after replacing an ad hoc signed build. If an old entry is already checked, remove that entry and add the current VocDive app again.
 
 ## Stop or quit
 

@@ -31,7 +31,9 @@ const { DeepSeek } = require("../app/deepseek");
 const { Guard } = require("../app/controls/guard");
 const shot =
   "data:image/jpeg;base64," +
-  fs.readFileSync(path.join(__dirname, "fixture.jpg")).toString("base64");
+  fs
+    .readFileSync(path.join(__dirname, "../assets/fixture.jpg"))
+    .toString("base64");
 const deny = () => {
   failures.push("blocked device");
   throw Error("no devices in tests");
@@ -39,6 +41,8 @@ const deny = () => {
 require("electron").dialog.showMessageBox = deny;
 desktopCapturer.getSources = deny;
 systemPreferences.askForMediaAccess = deny;
+systemPreferences.isTrustedAccessibilityClient = () => true;
+systemPreferences.getMediaAccessStatus = () => "granted";
 for (const key of ["type", "press", "click", "move", "scroll"])
   driver[key] = deny;
 Guard.prototype.map = async () => [];

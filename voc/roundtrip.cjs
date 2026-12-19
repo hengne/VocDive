@@ -7,7 +7,9 @@ const plan = require("../app/plan");
 const key = require("./test-key.cjs")();
 const frame =
   "data:image/jpeg;base64," +
-  fs.readFileSync(path.join(__dirname, "fixture.jpg")).toString("base64");
+  fs
+    .readFileSync(path.join(__dirname, "../assets/fixture.jpg"))
+    .toString("base64");
 async function simulate(modelId) {
   let frames = 0,
     calls = 0,

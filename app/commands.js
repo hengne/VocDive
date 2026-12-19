@@ -244,7 +244,35 @@ function validate(steps) {
   }
   return steps;
 }
+// An exact request to launch a known app needs no screenshot. Never match a
+// partial instruction, arbitrary executable, URL, path, or compound task.
+function launchRequest(input) {
+  const match =
+    /^(?:(?:请)?(?:帮我)?(?:打开|启动)\s*|(?:please\s+)?(?:open|launch|start)\s+)([^。！？!?,，]+?)[。！!]?$/iu.exec(
+      input.trim(),
+    );
+  if (!match) return null;
+  const name = match[1].toLowerCase().trim();
+  const aliases = new Map([
+    ["计算器", "calculator"],
+    ["日历", "calendar"],
+    ["邮件", "mail"],
+    ["备忘录", "notes"],
+    ["访达", "files"],
+    ["finder", "files"],
+    ["文本编辑", "textedit"],
+    ["浏览器", "browser"],
+    ["safari", "browser"],
+    ["音乐", "music"],
+    ["google chrome", "chrome"],
+  ]);
+  const target = aliases.get(name) || name;
+  return Object.hasOwn(programs, target)
+    ? { action: "open", text: target }
+    : null;
+}
 module.exports = {
+  launchRequest,
   local,
   LocalCommands,
   programs,

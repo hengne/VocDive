@@ -24,7 +24,13 @@ const { execFile, execFileSync } = require("node:child_process");
 const plist = require("plist");
 const { promisify } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
-const { LocalCommands, folders, programs, validate } = require("./commands");
+const {
+  LocalCommands,
+  folders,
+  programs,
+  validate,
+  launchRequest,
+} = require("./commands");
 const { DeepSeek } = require("./deepseek");
 const plan = require("./plan");
 const { ArkConfig } = require("./ark-config");
@@ -33,7 +39,7 @@ let credentials,
 const { permissions, requestMicrophone } = require("./permissions");
 const { compact, BarBounds } = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
-const { Guard } = require("./controls/guard");
+const { Guard, needsReview } = require("./controls/guard");
 const { platformAccess } = require("./controls/platform");
 const {
   approve,
@@ -285,6 +291,34 @@ ipcMain.handle("options", (event, opts) => {
   savePreferences();
   return settings();
 });
+let arkCheck;
+ipcMain.handle("testArk", async (event, id) => {
+  if (
+    event.sender !== bar.webContents ||
+    event.senderFrame !== bar.webContents.mainFrame ||
+    !showingSettings ||
+    editingKey ||
+    busy ||
+    voice ||
+    arkCheck ||
+    !["deepseek", "doubao"].includes(id)
+  )
+    return "Close the current task and try again.";
+  const controller = (arkCheck = new AbortController());
+  try {
+    const key = await credentials.read();
+    if (controller.signal.aborted) return "Test stopped.";
+    return await require("./ark-check").checkArk(
+      key,
+      id,
+      AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
+    );
+  } catch {
+    return "Cannot read the saved key. Check Keychain access.";
+  } finally {
+    if (arkCheck === controller) arkCheck = null;
+  }
+});
 const openMicrophone = () =>
   shell.openExternal(
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
@@ -297,10 +331,21 @@ ipcMain.handle("permissions", async (_, action) => {
         "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
       );
   }
-  if (action === "screen" && mac)
-    shell.openExternal(
-      "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
-    );
+  if (action === "screen" && mac) {
+    // Request the native permission from VocDive itself. Do not read pixels.
+    if (permissionState().screen !== "ready") {
+      try {
+        await desktopCapturer.getSources({
+          types: ["screen"],
+          thumbnailSize: { width: 0, height: 0 },
+        });
+      } catch {}
+    }
+    if (permissionState().screen !== "ready")
+      shell.openExternal(
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+      );
+  }
   if (action === "mic" && mac)
     await requestMicrophone(systemPreferences, openMicrophone);
   if (action === "mic" && process.platform === "win32")
@@ -426,6 +471,7 @@ function cancel() {
   }
 }
 function stop(message = "") {
+  arkCheck?.abort();
   shortcuts.reset();
   lastCommand = "";
   clearTimeout(idleTimer);
@@ -962,14 +1008,51 @@ async function connect(token) {
       lastCommand = text;
       clearStuck();
     },
+    launchOnly: async (text, signal) => {
+      const step = launchRequest(text);
+      if (
+        !mac ||
+        !step ||
+        needsReview(step) ||
+        signal.aborted ||
+        client !== live
+      )
+        return null;
+      busy = true;
+      ui("busy", true);
+      watchEscape();
+      status("");
+      await openProgram(step.text);
+      return /[\u3400-\u9fff]/u.test(text) ? "已打开。" : "Opened.";
+    },
     observe: (frame) => guard.observe(frame, false),
     act: (steps) => {
       if (mode !== "act" || client !== live) throw Error("Cancelled");
+      if (
+        mac &&
+        steps.some((s) => /click|^(press|type|scroll|move)$/.test(s.action)) &&
+        permissionState().input !== "ready"
+      ) {
+        throw Object.assign(
+          Error("Enable Accessibility to control other apps."),
+          { code: "MAC_ACCESS" },
+        );
+      }
       return act(steps, false);
     },
     done: finish,
     error: (message) => {
-      if (live === client) stop(message);
+      if (live !== client) return;
+      stop(message);
+      if (
+        mac &&
+        /^(Enable Accessibility|Enable Screen Recording|Screen capture failed)/.test(
+          message,
+        )
+      ) {
+        show();
+        ui("open-settings", message);
+      }
     },
     status: () => {
       busy = true;
@@ -980,7 +1063,17 @@ async function connect(token) {
     frame: async () => {
       if (client !== live || reviewing()) return "";
       const token = epoch;
-      const frame = guard.takeFrame() || (await media("frame"));
+      if (mac && permissionState().screen !== "ready")
+        throw Error("Enable Screen Recording to see your display.");
+      let frame;
+      try {
+        frame = guard.takeFrame() || (await media("frame"));
+      } catch (e) {
+        if (!mac) throw e;
+        throw Error(
+          "Screen capture failed. Check Screen Recording and reopen VocDive.",
+        );
+      }
       return token === epoch && !reviewing() ? frame : "";
     },
   });
@@ -997,6 +1090,7 @@ ipcMain.on("resize", (event, height, settings) => {
   )
     return;
   showingSettings = settings;
+  if (!settings) arkCheck?.abort();
   if (collapsed) {
     placeCollapsed(height);
     return;
@@ -1152,6 +1246,7 @@ function windowFor(file, options) {
   return win;
 }
 function cleanup() {
+  arkCheck?.abort();
   guard.reset();
   epoch++;
   disarm();

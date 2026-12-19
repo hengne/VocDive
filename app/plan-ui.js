@@ -39,7 +39,15 @@ function displayModel() {
   input.placeholder = prefs.onboarded ? "Describe a task…" : "Set up API key…";
   refresh();
 }
-function updateRights(rights) {
+function updateRights(rights, problem) {
+  prefs.permissions = rights;
+  const missing = rights.screen !== "ready" || rights.input !== "ready";
+  $("settingsNote").textContent =
+    problem ||
+    (missing
+      ? "Click a highlighted permission, enable VocDive, then quit and reopen."
+      : "Screen and desktop control ready.");
+  refresh();
   for (const [id, label] of Object.entries({
     input: "Accessibility",
     screen: "Screen Recording",
@@ -48,6 +56,7 @@ function updateRights(rights) {
     const ok = rights[id] === "ready";
     $(id).textContent = (ok ? "✓ " : "") + label;
     $(id).disabled = ok;
+    $(id).classList.toggle("required", !ok && id !== "mic");
   }
 }
 let savingKey = false;
@@ -124,7 +133,20 @@ $("arkKey").onkeydown = (event) => {
     if (!event.isComposing) $("storeKey").click();
   }
 };
-async function openSettings() {
+$("testArk").onclick = async () => {
+  const button = $("testArk");
+  button.disabled = true;
+  keyNote("Testing speech and vision with a sample. No screen or microphone.");
+  try {
+    const result = await sky.invoke("testArk", $("planModel").value);
+    keyNote(result, !result.startsWith("Passed"));
+  } catch {
+    keyNote("Test failed. Reopen VocDive and try again.", true);
+  } finally {
+    button.disabled = false;
+  }
+};
+async function openSettings(problem) {
   expandIfCollapsed();
   if (voice || busy || playback || speaking) sky.send("stop");
   prefs = await sky.invoke("settings");
@@ -133,9 +155,7 @@ async function openSettings() {
 
   $("speak").checked = prefs.speaker;
   $("shortcutLabel").textContent = "Show panel · " + prefs.shortcut;
-  $("settingsNote").textContent =
-    "Grant permissions as needed. Reopen VocDive after changes.";
-  updateRights(prefs.permissions);
+  updateRights(prefs.permissions, problem);
   renderKey();
   $("settings").hidden = false;
   $("settings").scrollTop = 0;

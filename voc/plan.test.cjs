@@ -215,3 +215,74 @@ test("routine navigation can run, sensitive and uncertain targets need explicit 
     ),
   );
 });
+
+test("Only exact, routine app launches can skip screen access", async () => {
+  const { launchRequest } = require("../app/commands");
+  const { needsReview } = require("../app/controls/guard");
+  for (const text of [
+    "打开计算器",
+    "请帮我打开计算器。",
+    "Open Calculator",
+    "please launch calculator!",
+  ]) {
+    assert.deepEqual(launchRequest(text), {
+      action: "open",
+      text: "calculator",
+    });
+  }
+  for (const text of [
+    "请不要打开计算器",
+    "打开计算器，再发送邮件",
+    "open calculator and pay",
+    "打开终端",
+    "open settings",
+    "open /tmp/app",
+    "open https://example.com",
+    "open camera",
+    "删除邮件",
+  ]) {
+    const step = launchRequest(text);
+    assert(!step || needsReview(step));
+  }
+  let reply;
+  const client = new DeepSeek(
+    "test",
+    {
+      mode: "act",
+      launchOnly: async () => "Opened.",
+      frame: () => assert.fail("screen"),
+      done: (t) => (reply = t),
+      error: (msg) => assert.fail(msg),
+    },
+    () => assert.fail("inference"),
+  );
+  await client.ask("Open Calculator");
+  assert.equal(reply, "Opened.");
+  client.close();
+});
+test("A missing Mac permission stops the action loop immediately", async () => {
+  let calls = 0,
+    problem;
+  const client = new DeepSeek(
+    "test",
+    {
+      mode: "act",
+      frame: () => img,
+      status() {},
+      act() {
+        throw Object.assign(Error("Enable Accessibility"), {
+          code: "MAC_ACCESS",
+        });
+      },
+      done: () => assert.fail(),
+      error: (e) => (problem = e),
+    },
+    async () => {
+      calls++;
+      return propose([{ action: "click", x: 20, y: 24 }]);
+    },
+  );
+  await client.ask("click");
+  assert.equal(problem, "Enable Accessibility");
+  assert.equal(calls, 1);
+});

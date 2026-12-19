@@ -24,6 +24,10 @@ assert(
 );
 app.setPath("userData", tmp);
 const failures = [];
+let canSee = true;
+systemPreferences.getMediaAccessStatus = (kind) =>
+  kind === "screen" && !canSee ? "denied" : "granted";
+systemPreferences.isTrustedAccessibilityClient = () => canSee;
 function deny() {
   failures.push("Device or network access");
   throw Error(failures[0]);
@@ -142,6 +146,28 @@ async function check() {
     ),
   );
 
+  if (phase === "restart") {
+    canSee = false;
+    await js('$("collapse").click()');
+    await sleep(300);
+    await js('$("prompt").value="Blocked task";$("command").requestSubmit()');
+    await waitFor('!$("settings").hidden && !busy');
+    await snapshot("release-permissions");
+    assert(
+      await js(
+        '$("screen").classList.contains("required") && $("input").classList.contains("required") && $("settingsNote").innerText.includes("Screen Recording")',
+      ),
+    );
+    assert(
+      await js('$("testArk").offsetWidth>0 && $("quitSettings").offsetWidth>0'),
+    );
+    assert.deepEqual(failures, []);
+    canSee = true;
+    await js('$("back").click()');
+    await sleep(350);
+    await js('$("collapse").click()');
+    await sleep(250);
+  }
   const { DeepSeek } = require(path.join(root, "app/deepseek.js"));
   const plan = require(path.join(root, "app/plan.js"));
   const capture = DeepSeek.prototype.capture;
@@ -152,7 +178,9 @@ async function check() {
     client = this;
     this.frame = async () =>
       "data:image/jpeg;base64," +
-      fs.readFileSync(path.join(__dirname, "fixture.jpg")).toString("base64");
+      fs
+        .readFileSync(path.join(__dirname, "../assets/fixture.jpg"))
+        .toString("base64");
     return capture.call(this, turn);
   };
   if (phase === "quit") {

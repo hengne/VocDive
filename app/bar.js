@@ -79,8 +79,15 @@ function refresh() {
         : voice
           ? "Listening"
           : "Ready";
-  $("state").textContent = state;
-  $("dot").dataset.state = state;
+  const limited =
+    state === "Ready" &&
+    prefs?.onboarded &&
+    (prefs.permissions.screen !== "ready" ||
+      prefs.permissions.input !== "ready");
+  $("state").textContent = limited ? "Set up" : state;
+  $("gear").classList.toggle("required", !!limited);
+  $("gear").title = limited ? "Set up Mac permissions" : "Settings";
+  $("dot").dataset.state = limited ? "Setup" : state;
   $("dot").title = state;
   $("activeModel").hidden = state !== "Ready";
   $("identity").classList.toggle("listening", voice);
@@ -308,7 +315,7 @@ async function media(kind, arg) {
 sky.on("ui", async (name, data) => {
   switch (name) {
     case "open-settings":
-      if ($("settings").hidden) openSettings().catch(fail);
+      if ($("settings").hidden) openSettings(data).catch(fail);
       break;
     case "quiet":
       silence();

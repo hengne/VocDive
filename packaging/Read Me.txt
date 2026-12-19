@@ -1,4 +1,4 @@
-VocDive 0.1.2 for Mac
+VocDive 0.1.3 for Mac
 Hengne Li <lihengne@gmail.com>
 
 INSTALL
@@ -38,9 +38,17 @@ click the mic. Audio streams to Doubao until you stop it. Doubao reads short
 results aloud by default. Speech and replies stay off the panel even when
 muted. In Settings, choose DeepSeek or Doubao for desktop control.
 
-Commands share screenshots of the main display with Ark. Move private
+Screen commands share screenshots of the main display with Ark. Move private
 material off the main display first. Grant Screen Recording for screenshots,
 Accessibility for desktop input and Microphone for voice in macOS.
+
+If the panel says Set up, open Settings and select each highlighted
+permission. Enable VocDive in System Settings, then quit and reopen it.
+Check these permissions again after updating. Exact requests such as
+"Open Calculator" can launch common apps without a screenshot.
+
+Test Ark checks your saved key with a sample image and synthetic speech.
+It uses plan quota without reading your display or microphone.
 
 Common navigation and scrolling can run automatically. Check the target
 before approving sensitive actions such as sending, paying, deleting,

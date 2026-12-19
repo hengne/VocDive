@@ -2,9 +2,9 @@
 
 ## Release checks
 
-Run `npm run test:plan` for the 64 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
+Run `npm run test:plan` for the 66 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
 
-The packaged UI test uses an isolated profile and random test values. It checks first-run setup, encrypted storage, owner-only file permissions, invalid replacements, saving a new key, retrieval after a process restart, a mocked authentication header, removal and cancellation. The test also checks author metadata, English labels, computer control at startup, model selection, hidden transcripts, simulated speech output, muting, quitting from Settings, quitting while working from the collapsed panel and Command–Q. Run `node_modules/.bin/electron voc/panel.cjs` to check screenshot handling and review cancellation with a synthetic image. No real subscription request is made. Access to the microphone and display is blocked. macOS Keychain access is required. A saved key indicates local storage only. The tests do not check whether a user's key is valid with Ark.
+The packaged UI test simulates a missing screen permission and checks the highlighted recovery controls. It uses an isolated profile and random test values. It checks first-run setup, encrypted storage, owner-only file permissions, invalid replacements, saving a new key, retrieval after a process restart, a mocked authentication header, removal and cancellation. The test also checks author metadata, English labels, computer control at startup, model selection, hidden transcripts, simulated speech output, muting, quitting from Settings, quitting while working from the collapsed panel and Command–Q. Run `node_modules/.bin/electron voc/panel.cjs` to check screenshot handling and review cancellation with a synthetic image. No real subscription request is made. Access to the microphone and display is blocked. macOS Keychain access is required. A saved key indicates local storage only. The tests do not check whether a user's key is valid with Ark.
 
 ## Earlier development tests
 
@@ -31,9 +31,12 @@ Each trial involved two inference requests. Synthetic voice trials streamed PCM 
 
 ## Running optional online tests
 
+The live panel test loads the packaged resources from dist in an isolated profile. It uses generated speech as the microphone source, a canvas as the shared display and a muted audio output. It verifies both typed and spoken requests, the code read from the image, receipt of audio, playback completion and Stop. Use **Test Ark** in the installed app to exercise the actual Keychain-backed configuration. Both tests use plan quota. Neither establishes permission to capture the real display or control other apps.
+
 These optional development scripts use VOLCENGINE_AGENT_API_KEY or the legacy development helper and consume quota. They are excluded from the app bundle. Video tests need ffmpeg and ffprobe. Native tests require the app under the current user's Applications folder, an idle desktop and Accessibility permission for the test runner. The mouse moves and clicks inside the test window. Run each command separately.
 
 ```sh
+node_modules/.bin/electron voc/live-panel.cjs
 node voc/dynamic.cjs
 swiftc voc/WindowOwner.swift -o voc/test-owner
 node_modules/.bin/electron voc/window.cjs --test-window-click

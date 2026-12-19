@@ -28,7 +28,14 @@ contextBridge.exposeInMainWorld("sky", {
   },
   invoke: (name, ...args) => {
     if (
-      ["voice", "settings", "options", "permissions", "arkKey"].includes(name)
+      [
+        "testArk",
+        "voice",
+        "settings",
+        "options",
+        "permissions",
+        "arkKey",
+      ].includes(name)
     )
       return ipc.invoke(name, ...args);
   },

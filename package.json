@@ -1,7 +1,7 @@
 {
   "name": "vocdive-plan",
   "productName": "VocDive",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "A floating macOS assistant for Volcengine Ark Agent Plan.",
   "author": {
@@ -57,7 +57,7 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "When you start voice input, VocDive streams your microphone audio to Doubao for transcription.",
         "NSHumanReadableCopyright": "VocDive by Hengne Li <lihengne@gmail.com>. Includes OpenSkydive under the MIT License.",
-        "CFBundleGetInfoString": "VocDive 0.1.2 by Hengne Li <lihengne@gmail.com>"
+        "CFBundleGetInfoString": "VocDive 0.1.3 by Hengne Li <lihengne@gmail.com>"
       },
       "files": [
         "app/**",
