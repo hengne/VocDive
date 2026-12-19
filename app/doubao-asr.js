@@ -1,0 +1,268 @@
+// 豆包流式语音识别（火山引擎大模型流式 ASR，双向流式优化版）。
+// 接收渲染进程送来的 16 kHz 单声道 PCM（20 ms 一块），批量成 200 ms 音频包
+// 通过 WebSocket 发送；中间结果实时回调，VAD 判停后回调整句最终文本。
+const WebSocket = require("ws");
+const zlib = require("zlib");
+const { randomUUID } = require("node:crypto");
+
+const URL = require("./plan").ASR;
+const RESOURCE = "volc.seedasr.sauc.duration";
+const SAMPLE_RATE = 16000;
+const BLOCK = SAMPLE_RATE / 50; // 20 ms
+const BATCH = 10; // 200 ms per audio packet (optimal for the optimized duplex API)
+const HOTWORDS = [
+  "豆包",
+  "飞书",
+  "DeepSeek",
+  "WorkBuddy",
+  "Cortis",
+  "YouTube",
+  "谷歌浏览器",
+  "Chrome",
+  "Safari",
+  "Edge",
+  "OpenSkydive",
+  "OSD",
+];
+
+function fixText(text) {
+  return text;
+}
+function encode(kind, payload, sequence, { last = false, json = false } = {}) {
+  const gz = zlib.gzipSync(payload);
+  const header = Buffer.alloc(sequence != null ? 12 : 8);
+  header[0] = 0x11;
+  header[1] = (kind << 4) | ((sequence != null ? 1 : 0) | (last ? 2 : 0));
+  header[2] = (json ? 0x10 : 0) | 1; // gzip body
+  if (sequence != null) {
+    header.writeInt32BE(last ? -Math.abs(sequence) : sequence, 4);
+    header.writeUInt32BE(gz.length, 8);
+  } else {
+    header.writeUInt32BE(gz.length, 4);
+  }
+  return Buffer.concat([header, gz]);
+}
+
+function decode(frame) {
+  const headerBytes = (frame[0] & 0x0f) * 4;
+  const kind = frame[1] >> 4;
+  const flags = frame[1] & 0x0f;
+  const compression = frame[2] & 0x0f;
+  let pos = headerBytes;
+  let sequence = null;
+  let code = null;
+  if (kind === 15) {
+    code = frame.readUInt32BE(pos);
+    pos += 4;
+  } else if (flags & 1) {
+    sequence = frame.readInt32BE(pos);
+    pos += 4;
+  }
+  const size = frame.readUInt32BE(pos);
+  pos += 4;
+  let payload = frame.subarray(pos, pos + size);
+  if (compression === 1) payload = zlib.gunzipSync(payload);
+  else if (compression !== 0) throw Error("Unsupported ASR compression");
+  return {
+    kind,
+    flags,
+    sequence,
+    code,
+    body: JSON.parse(payload.toString("utf8")),
+  };
+}
+
+class DoubaoAsr {
+  constructor({
+    key,
+    resource = RESOURCE,
+    hotwords,
+    onInterim = () => {},
+    onFinal = () => {},
+    onError = () => {},
+    Socket = WebSocket,
+  }) {
+    this.key = key;
+    this.resource = resource;
+    this.hotwords =
+      Array.isArray(hotwords) && hotwords.length ? hotwords : HOTWORDS;
+    this.onInterim = onInterim;
+    this.onFinal = onFinal;
+    this.onError = onError;
+    this.Socket = Socket;
+    this.closed = false;
+    this.connected = false;
+    this.opening = null;
+    this.blocks = [];
+    this.sequence = 1;
+    this.committed = "";
+    this.interim = "";
+  }
+  connect() {
+    if (this.closed) return Promise.reject(Error("ASR closed"));
+    if (this.connected) return Promise.resolve();
+    if (this.opening) return this.opening;
+    this.opening = new Promise((resolve, reject) => {
+      const ws = (this.ws = new this.Socket(URL, {
+        handshakeTimeout: 8000,
+        perMessageDeflate: false,
+        headers: {
+          "X-Api-Key": this.key,
+          "X-Api-Sequence": "-1",
+          "X-Api-Resource-Id": this.resource,
+          "X-Api-Request-Id": randomUUID(),
+          "X-Api-Connect-Id": randomUUID(),
+        },
+      }));
+      const current = () => !this.closed && ws === this.ws;
+      let settled = false;
+      const fail = (message) => {
+        if (!current()) return;
+        if (!settled) {
+          settled = true;
+          this.opening = null;
+          reject(Error(message));
+        } else this.onError(message);
+        this.connected = false;
+        try {
+          ws.close();
+        } catch {}
+      };
+      ws.on("open", () => {
+        if (!current()) return;
+        this.connected = true;
+        settled = true;
+        this.opening = null;
+        this.sequence = 1;
+        this.committed = "";
+        this.interim = "";
+        const setup = {
+          user: { uid: "openskydive-local" },
+          audio: {
+            format: "pcm",
+            codec: "raw",
+            rate: SAMPLE_RATE,
+            bits: 16,
+            channel: 1,
+          },
+          request: {
+            model_name: "bigmodel",
+            enable_itn: true,
+            enable_punc: true,
+            show_utterances: true,
+            result_type: "full",
+            end_window_size: 500,
+            corpus: {
+              context: JSON.stringify({
+                hotwords: this.hotwords.map((word) => ({ word })),
+              }),
+            },
+          },
+        };
+        ws.send(
+          encode(1, Buffer.from(JSON.stringify(setup)), this.sequence++, {
+            json: true,
+          }),
+        );
+        resolve();
+      });
+      ws.on("unexpected-response", (_, res) => {
+        res.resume();
+        fail(
+          res.statusCode === 401 || res.statusCode === 403
+            ? "豆包语音识别鉴权失败，请检查 API Key。"
+            : "豆包语音识别连接失败（" + res.statusCode + "）。",
+        );
+      });
+      ws.on("error", () => fail("豆包语音识别连接失败，请检查网络。"));
+      ws.on("close", () => {
+        if (!current()) return;
+        this.connected = false;
+        this.blocks = [];
+        fail("豆包语音识别已断开。");
+      });
+      ws.on("message", (data) => {
+        if (!current()) return;
+        let message;
+        try {
+          message = decode(Buffer.from(data));
+        } catch {
+          return fail("豆包语音识别返回了无效数据。");
+        }
+        if (message.kind === 15) {
+          const detail =
+            message.body?.error ||
+            message.body?.message ||
+            "code " + message.code;
+          return fail("豆包语音识别出错：" + detail);
+        }
+        if (message.kind !== 9) return;
+        const body = message.body;
+        if (body?.code && body.code !== 20000000) {
+          return fail(
+            "豆包语音识别出错：" + (body.message || "code " + body.code),
+          );
+        }
+        this.result(body.result);
+      });
+    });
+    return this.opening;
+  }
+  result(result) {
+    if (!result) return;
+    const utterances = result.utterances;
+    let committed = "";
+    let interim = "";
+    if (Array.isArray(utterances) && utterances.length) {
+      for (const u of utterances) {
+        if (u.definite) committed += u.text || "";
+        else interim += u.text || "";
+      }
+    } else {
+      interim = result.text || "";
+    }
+    if (committed.length > this.committed.length) {
+      const fresh = fixText(committed.slice(this.committed.length)).trim();
+      this.committed = committed;
+      if (fresh) this.onFinal(fresh);
+    } else if (committed.length < this.committed.length) {
+      // A new utterance stream reset text on the server side.
+      this.committed = committed;
+    }
+    const pending = fixText(interim).trim();
+    if (pending !== this.interim) {
+      this.interim = pending;
+      if (pending) this.onInterim(pending);
+    }
+  }
+  push(bytes) {
+    if (this.closed) return;
+    const data = Buffer.from(bytes);
+    if (data.length !== BLOCK * 2) return;
+    if (!this.connected) {
+      // Audio before the socket opens is buffered briefly so the first words
+      // are not lost while the handshake completes.
+      if (this.blocks.length < 25) this.blocks.push(data);
+      if (!this.opening) this.connect().catch((e) => this.onError(e.message));
+      return;
+    }
+    this.blocks.push(data);
+    if (this.blocks.length < BATCH) return;
+    const payload = Buffer.concat(this.blocks.splice(0, this.blocks.length));
+    if (this.ws?.readyState === 1) {
+      this.ws.send(encode(2, payload, this.sequence++));
+    }
+  }
+  close() {
+    this.closed = true;
+    this.connected = false;
+    this.blocks = [];
+    const ws = this.ws;
+    this.ws = null;
+    try {
+      ws?.close();
+    } catch {}
+  }
+}
+
+module.exports = { DoubaoAsr, encode, decode, HOTWORDS };

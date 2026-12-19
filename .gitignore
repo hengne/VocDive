@@ -1,0 +1,39 @@
+node_modules/
+dist/
+.DS_Store
+.env
+.env.*
+*.log
+*.pem
+*.p12
+*.pfx
+*.p8
+*.cer
+*.provisionprofile
+*.key
+coverage/
+preferences.json
+
+# local-only API keys baked into this build
+app/local-keys.js
+
+# generated from locally installed macOS apps
+app/app-directory.json
+
+# Upstream release workflows, promotional assets and benchmark recordings
+/.github/
+/docs/
+/demo/
+/CONTRIBUTING.md
+/SECURITY.md
+# Local test evidence. Only source and the synthetic button fixture are shared.
+/voc/*
+!/voc/*.cjs
+!/voc/*.swift
+!/voc/*.sh
+!/voc/fixture.jpg
+*.wav
+*.pcm
+*.dmg
+*.app/
+*.mobileprovision

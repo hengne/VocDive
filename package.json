@@ -1,0 +1,143 @@
+{
+  "name": "vocdive-plan",
+  "productName": "VocDive",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VocDive · 火山方舟桌面助手",
+  "author": "Ilenia",
+  "main": "app/main.js",
+  "scripts": {
+    "start": "node scripts/start.js",
+    "test": "node --test",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder",
+    "smoke": "node scripts/start.js scripts/smoke.js",
+    "check": "prettier --check app scripts test package.json && node --test",
+    "audit:deps": "node scripts/check-dependencies.js && npm audit --include=dev --include=optional --include=peer --audit-level=moderate && npm audit signatures",
+    "dist:linux": "electron-builder --linux AppImage --x64 --publish never --config.appImage.artifactName='OpenSkydive-${version}-linux-x64.${ext}' && electron-builder --linux tar.gz --x64 --publish never",
+    "test:chatgpt": "node scripts/start.js scripts/check-chatgpt.js",
+    "test:gemini": "node scripts/check-gemini.js",
+    "test:local": "node scripts/start.js scripts/check-local.js",
+    "test:scroll": "node scripts/start.js scripts/check-scroll.js",
+    "results": "node scripts/results.js",
+    "post": "node scripts/post.js",
+    "verify:mac": "bash scripts/verify-mac.sh",
+    "assets": "node scripts/assets.js",
+    "demo-previews": "node scripts/start.js scripts/demo-previews.js",
+    "screenshots": "node scripts/start.js scripts/screenshots.js",
+    "costs": "node scripts/costs.js",
+    "test:plan": "node --test voc/plan.test.cjs test/chat-stream.test.js test/control-guard.test.js test/input-guard.test.js test/mac-controls.test.js test/bar-bounds.test.js"
+  },
+  "build": {
+    "appId": "local.vocdive.plan.desktop",
+    "files": [
+      "app/**",
+      "assets/**",
+      "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+      "!app/local-keys*",
+      "!app/app-directory.json",
+      "!app/{codex,gemini,gemini-wire,local-vision,local-services,minicpm,openrouter,providers,realtime,setup,setup-guide,speech,vercel,memory,proper-nouns,chat-completions,linux}.js"
+    ],
+    "npmRebuild": false,
+    "mac": {
+      "target": [
+        "zip",
+        "dmg"
+      ],
+      "hardenedRuntime": false,
+      "entitlements": "packaging/entitlements.mac.plist",
+      "entitlementsInherit": "packaging/entitlements.mac.plist",
+      "signIgnore": [
+        "\\.(pak|bin|dat|car|asar|icns)$"
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "开启语音后，将麦克风音频发送至火山方舟订阅中的豆包语音识别。"
+      },
+      "files": [
+        "app/**",
+        "assets/**",
+        "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+        "!node_modules/@koromix/koffi-win32-*/**",
+        "!node_modules/@koromix/koffi-linux-*/**",
+        "!app/local-keys*",
+        "!app/app-directory.json",
+        "!app/{codex,gemini,gemini-wire,local-vision,local-services,minicpm,openrouter,providers,realtime,setup,setup-guide,speech,vercel,memory,proper-nouns,chat-completions,linux}.js"
+      ],
+      "identity": null
+    },
+    "win": {
+      "target": [
+        "zip",
+        "nsis"
+      ],
+      "files": [
+        "app/**",
+        "assets/**",
+        "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+        "!node_modules/@koromix/koffi-darwin-*/**",
+        "!node_modules/@koromix/koffi-linux-*/**"
+      ]
+    },
+    "icon": "assets/icon.png",
+    "afterPack": "./scripts/verify-package.js",
+    "linux": {
+      "target": [
+        "AppImage",
+        "tar.gz"
+      ],
+      "category": "Utility",
+      "executableName": "openskydive",
+      "files": [
+        "app/**",
+        "assets/**",
+        "!node_modules/@tesseract.js-data/eng/4.0.0/**",
+        "!node_modules/koffi/**",
+        "!node_modules/@koromix/**"
+      ],
+      "extraResources": [
+        "packaging/omarchy/openskydive.lua",
+        "assets/icon.png"
+      ]
+    },
+    "artifactName": "VocDive-${version}-${os}-${arch}.${ext}",
+    "extraResources": [
+      "LICENSE"
+    ],
+    "compression": "normal",
+    "toolsets": {
+      "nsis": "1.2.1"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "packElevateHelper": false,
+      "artifactName": "OpenSkydive-${version}-win-${arch}-Setup.exe"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "asar": true
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@resvg/resvg-js": "^2.6.2",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "marked": "18.4.1",
+    "prettier": "^3.10.3"
+  },
+  "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
+    "koffi": "^3.5.0",
+    "plist": "^3.1.0",
+    "tesseract-wasm": "0.11.0",
+    "ws": "^8.23.2"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "overrides": {
+    "@electron/asar": "$@electron/asar",
+    "tar": "8.1.8",
+    "minimatch@>=7": "11.0.13"
+  }
+}

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; media-src 'self' blob:; style-src 'self' 'unsafe-inline'"
+    />
+    <title>VocDive</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <form id="command">
+        <span id="grip" aria-hidden="true" title="拖动移动">
+          <svg viewBox="0 0 10 16" aria-hidden="true">
+            <circle cx="2.5" cy="3" r="1.15" />
+            <circle cx="7.5" cy="3" r="1.15" />
+            <circle cx="2.5" cy="8" r="1.15" />
+            <circle cx="7.5" cy="8" r="1.15" />
+            <circle cx="2.5" cy="13" r="1.15" />
+            <circle cx="7.5" cy="13" r="1.15" />
+          </svg>
+        </span>
+        <img
+          class="brand"
+          src="../assets/icon.png"
+          width="28"
+          alt="VocDive"
+          title="拖动移动 VocDive"
+        />
+        <div id="entry">
+          <input
+            id="prompt"
+            maxlength="8000"
+            dir="auto"
+            placeholder="问问 VocDive…"
+            autocomplete="off"
+            aria-label="Command"
+          />
+          <div id="identity" hidden>
+            <span id="dot"></span><span id="activeModel"></span
+            ><span id="state" role="status"></span>
+            <span id="barTools">
+              <button
+                type="button"
+                id="opacity"
+                title="半透明"
+                aria-label="半透明"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8.5" />
+                  <path
+                    d="M12 3.5a8.5 8.5 0 0 1 0 17Z"
+                    fill="currentColor"
+                    stroke="none"
+                  />
+                </svg>
+              </button>
+              <button
+                type="button"
+                id="collapse"
+                title="贴边收起"
+                aria-label="贴边收起"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 12h13m-5-5 5 5-5 5" />
+                </svg>
+              </button>
+            </span>
+          </div>
+        </div>
+        <button id="mode" type="button" title="切换模式">对话</button>
+        <button type="button" id="gear" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 7h7m4 0h5M4 17h3m4 0h9" />
+            <circle cx="13" cy="7" r="2.5" />
+            <circle cx="9" cy="17" r="2.5" />
+          </svg>
+        </button>
+        <button id="stop" type="button" hidden title="Stop" aria-label="Stop">
+          <svg viewBox="0 0 24 24">
+            <rect
+              x="6"
+              y="6"
+              width="12"
+              height="12"
+              rx="2"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
+        <button type="button" id="go" title="Start voice" aria-label="Start voice">
+          <svg class="mic" viewBox="0 0 24 24">
+            <rect x="9" y="3" width="6" height="12" rx="3" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg
+          ><svg class="arrow" viewBox="0 0 24 24">
+            <path d="M12 20V4m-7 7 7-7 7 7" /></svg
+          ><span class="waves"><i></i><i></i><i></i><i></i><i></i></span>
+        </button>
+      </form>
+      <section id="response" hidden>
+        <div id="transcript">
+          <div id="feed" role="log" aria-live="polite"></div>
+          <div id="notice" role="status" aria-live="polite" hidden></div>
+          <div id="feedback" hidden>
+            <span id="feedbackText"></span>
+            <span id="feedbackActions">
+              <button type="button" id="retryCmd">重试一次</button>
+              <button type="button" id="takeover">手动接管</button>
+            </span>
+          </div>
+        </div>
+        <button id="dismiss" title="Dismiss">×</button>
+      </section>
+      <form id="settings" hidden>
+        <header>
+          <img src="../assets/icon.png" width="36" alt="" />
+          <div>
+            <strong>VocDive</strong
+            ><small>火山方舟 Agent Plan · 豆包语音</small>
+          </div>
+          <button id="back" type="button" aria-label="返回">×</button>
+        </header>
+        <fieldset id="modes">
+          <legend>选择本次使用方式</legend>
+          <label
+            ><input type="radio" name="mode" value="chat" checked /><span
+              >对话<small>只发文字或语音转写，不读取屏幕。</small></span
+            ></label
+          >
+          <label
+            ><input type="radio" name="mode" value="see" /><span
+              >看屏<small>提问时发送主屏截图，只回答问题。</small></span
+            ></label
+          >
+          <label
+            ><input type="radio" name="mode" value="act" /><span
+              >操作<small
+                >DeepSeek 逐步看屏，点击与输入等操作需要确认。</small
+              ></span
+            ></label
+          >
+        </fieldset>
+        <label class="modelLine"
+          >推理模型<select id="planModel">
+            <option value="deepseek">DeepSeek V4.1 Flash 1214</option>
+            <option value="doubao">豆包 Seed Evolving</option>
+          </select></label
+        >
+        <label class="read"
+          ><input id="speak" type="checkbox" />用豆包朗读回答</label
+        >
+        <small class="hint"
+          >点麦克风后持续发送语音，按 Esc
+          停止。切换模式会清空对话，重启后默认回到对话模式。</small
+        >
+        <div id="rights">
+          <button type="button" id="mic">麦克风</button
+          ><button type="button" id="screen">录屏</button
+          ><button type="button" id="input">辅助功能</button>
+        </div>
+        <small class="hint" id="settingsNote"></small>
+        <footer>
+          <span id="shortcutLabel"></span
+          ><button id="save" class="primary">应用</button>
+        </footer>
+      </form>
+    </main>
+    <script src="i18n.js"></script>
+    <script src="bar.js"></script>
+    <script src="plan-ui.js"></script>
+  </body>
+</html>
