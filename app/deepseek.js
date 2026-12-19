@@ -55,7 +55,7 @@ class DeepSeek {
     this.label = this.model;
     this.history = [];
     this.turn = null;
-    if (!key) throw Error("缺少方舟 Agent Plan 专用密钥。");
+    if (!key) throw Error("An Ark Agent Plan key is required.");
     if (callbacks.asrKey) {
       this.asr = new DoubaoAsr({
         key: callbacks.asrKey,
@@ -172,10 +172,10 @@ class DeepSeek {
         if (!res.ok)
           throw Error(
             {
-              401: "请检查方舟 Agent Plan 专用密钥。",
-              402: "请检查方舟订阅额度。",
-              429: "方舟请求过于频繁，请稍后再试。",
-            }[res.status] || this.model + " 请求失败 " + res.status,
+              401: "Check your Ark Agent Plan key.",
+              402: "Check your Ark subscription quota.",
+              429: "Ark rate limit reached. Try again later.",
+            }[res.status] || this.model + " request failed. HTTP " + res.status,
           );
         const message = await readMessage(
           res,
@@ -186,10 +186,10 @@ class DeepSeek {
           this.label,
         );
         if (!current()) return;
-        if (!message) throw Error("No response from DeepSeek.");
+        if (!message) throw Error("The model did not respond.");
         if (!message.tool_calls?.length) {
           if (typeof message.content !== "string" || !message.content.trim())
-            throw Error("No answer from DeepSeek.");
+            throw Error("The model returned no answer.");
           this.history = [
             ...this.history,
             { role: "user", content: text },
@@ -213,7 +213,7 @@ class DeepSeek {
         try {
           parsed = JSON.parse(call.function.arguments);
         } catch {
-          throw Error("Invalid tool arguments from DeepSeek.");
+          throw Error("The model returned invalid tool arguments.");
         }
         // Keep the assistant reasoning/tool message paired with its result.
         messages.push(message);
@@ -226,14 +226,14 @@ class DeepSeek {
             steps[0].ref != null ||
             (steps[0].action.includes("click") && steps[0].x == null)
           )
-            throw Error("Cancelled · 仅允许单步操作");
+            throw Error("Cancelled · Only one action is allowed per step.");
           result = await this.act(steps);
         } catch (e) {
           if (!current()) return;
           if (/You took control|Cancelled|Action cancelled/.test(e.message)) {
             this.turn = null;
             this.cancel?.();
-            this.done("操作已取消");
+            this.done("Action cancelled");
             return;
           }
           result =
@@ -265,7 +265,7 @@ class DeepSeek {
           ],
         });
       }
-      throw Error("本轮已达请求上限，已停止。");
+      throw Error("Stopped after reaching the request limit for this turn.");
     } catch (e) {
       if (!current()) return;
       this.fail(e.message);

@@ -3,8 +3,11 @@
   "productName": "VocDive",
   "version": "0.1.0",
   "private": true,
-  "description": "VocDive · 火山方舟桌面助手",
-  "author": "Ilenia",
+  "description": "A floating macOS assistant for Volcengine Ark Agent Plan.",
+  "author": {
+    "name": "Hengne Li",
+    "email": "lihengne@gmail.com"
+  },
   "main": "app/main.js",
   "scripts": {
     "start": "node scripts/start.js",
@@ -26,7 +29,8 @@
     "demo-previews": "node scripts/start.js scripts/demo-previews.js",
     "screenshots": "node scripts/start.js scripts/screenshots.js",
     "costs": "node scripts/costs.js",
-    "test:plan": "node --test voc/plan.test.cjs test/chat-stream.test.js test/control-guard.test.js test/input-guard.test.js test/mac-controls.test.js test/bar-bounds.test.js"
+    "test:plan": "node --test voc/plan.test.cjs test/chat-stream.test.js test/control-guard.test.js test/input-guard.test.js test/mac-controls.test.js test/bar-bounds.test.js",
+    "dmg": "bash voc/dmg.sh"
   },
   "build": {
     "appId": "local.vocdive.plan.desktop",
@@ -51,7 +55,9 @@
         "\\.(pak|bin|dat|car|asar|icns)$"
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "开启语音后，将麦克风音频发送至火山方舟订阅中的豆包语音识别。"
+        "NSMicrophoneUsageDescription": "When you start voice input, VocDive streams your microphone audio to Doubao for transcription.",
+        "NSHumanReadableCopyright": "VocDive by Hengne Li <lihengne@gmail.com>. Includes OpenSkydive under the MIT License.",
+        "CFBundleGetInfoString": "VocDive 0.1.0 by Hengne Li <lihengne@gmail.com>"
       },
       "files": [
         "app/**",
@@ -101,7 +107,8 @@
     },
     "artifactName": "VocDive-${version}-${os}-${arch}.${ext}",
     "extraResources": [
-      "LICENSE"
+      "LICENSE",
+      "packaging/Read Me.txt"
     ],
     "compression": "normal",
     "toolsets": {
@@ -114,7 +121,40 @@
       "artifactName": "OpenSkydive-${version}-win-${arch}-Setup.exe"
     },
     "electronDist": "node_modules/electron/dist",
-    "asar": true
+    "asar": true,
+    "copyright": "Copyright © 2026 Hengne Li. Includes OpenSkydive under the MIT License.",
+    "dmg": {
+      "title": "VocDive ${version}",
+      "artifactName": "VocDive-${version}-macOS-${arch}.${ext}",
+      "writeUpdateInfo": false,
+      "sign": false,
+      "backgroundColor": "#f0f4fa",
+      "window": {
+        "width": 580,
+        "height": 370
+      },
+      "iconSize": 94,
+      "iconTextSize": 13,
+      "contents": [
+        {
+          "x": 150,
+          "y": 110,
+          "type": "file"
+        },
+        {
+          "x": 430,
+          "y": 110,
+          "type": "link",
+          "path": "/Applications"
+        },
+        {
+          "x": 290,
+          "y": 266,
+          "type": "file",
+          "path": "packaging/Read Me.txt"
+        }
+      ]
+    }
   },
   "devDependencies": {
     "@electron/asar": "4.3.4",
@@ -139,5 +179,6 @@
     "@electron/asar": "$@electron/asar",
     "tar": "8.1.8",
     "minimatch@>=7": "11.0.13"
-  }
+  },
+  "homepage": "https://github.com/hengne/VocDive"
 }

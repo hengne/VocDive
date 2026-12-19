@@ -1,21 +1,44 @@
 # VocDive
 
-macOS Apple Silicon 浮窗助手，使用火山方舟 Agent Plan。基于 [OpenSkydive](https://github.com/Melinda-Mel/OpenSkydive/tree/75bb28a1a26fd7f9b9b9713898d67026838665a9) 的 [MIT 许可](LICENSE) 源码快照开发，保留上游版权声明。独立运行，与 OpenAI 客户端及其账户分开。
+A floating macOS assistant for Volcengine Ark Agent Plan. Ask a question, share a screenshot of your main display, or review proposed desktop actions one at a time.
 
-## 本地开发
+**VocDive by Hengne Li** · [lihengne@gmail.com](mailto:lihengne@gmail.com)
 
-使用 macOS、Node.js 24、Xcode 命令行工具。设置环境变量 `VOLCENGINE_AGENT_API_KEY`，或复用本机 `~/install/火山助手` 的专用密钥读取函数。只用 Agent Plan 专用密钥，请勿写进源码或提交到 Git。
+## Download
+
+[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.0/VocDive-0.1.0-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.0)
+
+Use an Apple silicon Mac running macOS 13 or later. Sign in to a GitHub account with repository access. Open the disk image, drag VocDive to Applications, and eject the disk image. This build has an ad hoc signature and has not been notarized by Apple. macOS may block first launch.
+
+VocDive requires your own **Ark Agent Plan** key. No credentials are bundled. Follow the [installation and key setup guide](packaging/Read%20Me.txt) in the disk image. Users of the existing local credential helper can continue to launch VocDive from Finder.
+
+## Using VocDive
+
+Press **Control–Option–Space** or choose **Show VocDive** in the menu bar. Use Settings to switch modes. Press **Esc** to stop voice input or cancel a task.
+
+| Mode | What VocDive sends to Ark | Default model |
+| --- | --- | --- |
+| Chat | Your text or voice transcript | DeepSeek V4.1 Flash 1214 |
+| Screen | Your question and a screenshot of the main display | Doubao Seed Evolving |
+| Control | Your instruction, screenshots and action results | DeepSeek V4.1 Flash 1214 |
+
+Chat and Screen also offer Ark Auto. Control supports Doubao and DeepSeek. Review the target and proposed action before approving a click or keyboard input. Move sensitive material off the main display before using Screen or Control.
+
+Doubao handles voice transcription and optional spoken replies. Clicking the microphone starts voice input after confirmation on first use each session. Microphone audio streams to Doubao until you stop it. The app starts in Chat with the microphone off.
+
+## Development
+
+Use an Apple silicon Mac with Node.js 24 and Xcode Command Line Tools.
 
 ```sh
 npm ci --ignore-scripts
 node node_modules/electron/install.js
 npm run test:plan
-bash voc/build.sh
-open dist/mac-arm64/VocDive.app
+npm run dmg
 ```
 
-本地构建使用临时签名。系统权限按需授予。默认文字对话，点齿轮切换看屏或操作模式。看屏和操作会将主屏截图发送给方舟。点击麦克风并确认后启动豆包语音，按 Esc 停止。电脑操作需要逐步确认，执行前请核对目标。
+The disk image and its SHA-256 checksum appear in `dist/`. The packaging script runs offline tests and a UI check. Online tests consume plan quota and are separate from packaging. See [testing and limitations](TESTING.md).
 
-`voc/` 内的在线测试会消耗套餐额度。离线回归请使用 `npm run test:plan`。未启用上游发布工作流。
+## Attribution
 
-[使用、合并进度和验证范围](VocDive使用与实测.md)
+VocDive is an independent adaptation of [OpenSkydive](https://github.com/Melinda-Mel/OpenSkydive/tree/75bb28a1a26fd7f9b9b9713898d67026838665a9). The original authors' [MIT license](LICENSE) is included in the app. VocDive connects directly to Volcengine Ark and does not modify the OpenAI client.

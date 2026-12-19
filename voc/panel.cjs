@@ -174,7 +174,7 @@ async function test() {
       clickCount: 1,
     });
 
-  await reply("操作已取消");
+  await reply("Action cancelled");
   assert(review.isDestroyed());
   assert.equal(reads, 2);
   assert.deepEqual(failures, []);

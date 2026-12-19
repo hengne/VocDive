@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -12,7 +12,7 @@
   <body>
     <main>
       <form id="command">
-        <span id="grip" aria-hidden="true" title="拖动移动">
+        <span id="grip" aria-hidden="true" title="Drag to move">
           <svg viewBox="0 0 10 16" aria-hidden="true">
             <circle cx="2.5" cy="3" r="1.15" />
             <circle cx="7.5" cy="3" r="1.15" />
@@ -27,14 +27,14 @@
           src="../assets/icon.png"
           width="28"
           alt="VocDive"
-          title="拖动移动 VocDive"
+          title="Drag to move VocDive"
         />
         <div id="entry">
           <input
             id="prompt"
             maxlength="8000"
             dir="auto"
-            placeholder="问问 VocDive…"
+            placeholder="Ask VocDive…"
             autocomplete="off"
             aria-label="Command"
           />
@@ -45,8 +45,8 @@
               <button
                 type="button"
                 id="opacity"
-                title="半透明"
-                aria-label="半透明"
+                title="Opacity"
+                aria-label="Opacity"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <circle cx="12" cy="12" r="8.5" />
@@ -60,8 +60,8 @@
               <button
                 type="button"
                 id="collapse"
-                title="贴边收起"
-                aria-label="贴边收起"
+                title="Collapse to edge"
+                aria-label="Collapse to edge"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M5 12h13m-5-5 5 5-5 5" />
@@ -70,7 +70,7 @@
             </span>
           </div>
         </div>
-        <button id="mode" type="button" title="切换模式">对话</button>
+        <button id="mode" type="button" title="Change mode">Chat</button>
         <button type="button" id="gear" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24">
             <path d="M4 7h7m4 0h5M4 17h3m4 0h9" />
@@ -90,7 +90,12 @@
             />
           </svg>
         </button>
-        <button type="button" id="go" title="Start voice" aria-label="Start voice">
+        <button
+          type="button"
+          id="go"
+          title="Start voice"
+          aria-label="Start voice"
+        >
           <svg class="mic" viewBox="0 0 24 24">
             <rect x="9" y="3" width="6" height="12" rx="3" />
             <path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg
@@ -106,8 +111,8 @@
           <div id="feedback" hidden>
             <span id="feedbackText"></span>
             <span id="feedbackActions">
-              <button type="button" id="retryCmd">重试一次</button>
-              <button type="button" id="takeover">手动接管</button>
+              <button type="button" id="retryCmd">Retry once</button>
+              <button type="button" id="takeover">Take over</button>
             </span>
           </div>
         </div>
@@ -117,54 +122,58 @@
         <header>
           <img src="../assets/icon.png" width="36" alt="" />
           <div>
-            <strong>VocDive</strong
-            ><small>火山方舟 Agent Plan · 豆包语音</small>
+            <strong>VocDive</strong><small>Ark Agent Plan · Doubao voice</small>
           </div>
-          <button id="back" type="button" aria-label="返回">×</button>
+          <button id="back" type="button" aria-label="Back">×</button>
         </header>
         <fieldset id="modes">
-          <legend>选择本次使用方式</legend>
+          <legend>Choose a mode</legend>
           <label
             ><input type="radio" name="mode" value="chat" checked /><span
-              >对话<small>只发文字或语音转写，不读取屏幕。</small></span
+              >Chat<small
+                >Send text or voice transcripts without screenshots.</small
+              ></span
             ></label
           >
           <label
             ><input type="radio" name="mode" value="see" /><span
-              >看屏<small>提问时发送主屏截图，只回答问题。</small></span
+              >Screen<small
+                >Ask about your main display without taking actions.</small
+              ></span
             ></label
           >
           <label
             ><input type="radio" name="mode" value="act" /><span
-              >操作<small
-                >逐步看屏，点击与输入等操作需要确认。</small
+              >Control<small
+                >Share screenshots and review each click or keystroke.</small
               ></span
             ></label
           >
         </fieldset>
         <label class="modelLine"
-          >推理模型<select id="planModel">
+          >Model<select id="planModel">
             <option value="deepseek">DeepSeek V4.1 Flash 1214</option>
-            <option value="doubao">豆包 Seed Evolving</option>
-            <option value="auto">方舟 Auto（对话、看屏）</option>
+            <option value="doubao">Doubao Seed Evolving</option>
+            <option value="auto">Ark Auto (Chat and Screen)</option>
           </select></label
         >
         <label class="read"
-          ><input id="speak" type="checkbox" />用豆包朗读回答</label
+          ><input id="speak" type="checkbox" />Read replies aloud with
+          Doubao</label
         >
         <small class="hint"
-          >点麦克风后持续发送语音，按 Esc
-          停止。切换模式会清空对话，重启后默认回到对话模式。</small
+          >Voice streams until you press Esc. Changing modes clears the chat.
+          VocDive opens in Chat mode.</small
         >
         <div id="rights">
-          <button type="button" id="mic">麦克风</button
-          ><button type="button" id="screen">录屏</button
-          ><button type="button" id="input">辅助功能</button>
+          <button type="button" id="mic">Microphone</button
+          ><button type="button" id="screen">Screen Recording</button
+          ><button type="button" id="input">Accessibility</button>
         </div>
         <small class="hint" id="settingsNote"></small>
         <footer>
           <span id="shortcutLabel"></span
-          ><button id="save" class="primary">应用</button>
+          ><button id="save" class="primary">Apply</button>
         </footer>
       </form>
     </main>

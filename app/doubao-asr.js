@@ -170,16 +170,16 @@ class DoubaoAsr {
         res.resume();
         fail(
           res.statusCode === 401 || res.statusCode === 403
-            ? "豆包语音识别鉴权失败，请检查 API Key。"
-            : "豆包语音识别连接失败（" + res.statusCode + "）。",
+            ? "Doubao authentication failed. Check your Agent Plan key."
+            : "Doubao connection failed. HTTP " + res.statusCode,
         );
       });
-      ws.on("error", () => fail("豆包语音识别连接失败，请检查网络。"));
+      ws.on("error", () => fail("Check your connection to Doubao."));
       ws.on("close", () => {
         if (!current()) return;
         this.connected = false;
         this.blocks = [];
-        fail("豆包语音识别已断开。");
+        fail("Doubao disconnected.");
       });
       ws.on("message", (data) => {
         if (!current()) return;
@@ -187,20 +187,20 @@ class DoubaoAsr {
         try {
           message = decode(Buffer.from(data));
         } catch {
-          return fail("豆包语音识别返回了无效数据。");
+          return fail("Invalid Doubao speech response.");
         }
         if (message.kind === 15) {
           const detail =
             message.body?.error ||
             message.body?.message ||
             "code " + message.code;
-          return fail("豆包语音识别出错：" + detail);
+          return fail("Doubao speech error: " + detail);
         }
         if (message.kind !== 9) return;
         const body = message.body;
         if (body?.code && body.code !== 20000000) {
           return fail(
-            "豆包语音识别出错：" + (body.message || "code " + body.code),
+            "Doubao speech error: " + (body.message || "code " + body.code),
           );
         }
         this.result(body.result);

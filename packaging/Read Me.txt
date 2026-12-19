@@ -1,0 +1,50 @@
+VocDive 0.1.0 for Mac
+Hengne Li <lihengne@gmail.com>
+
+INSTALL
+
+Use a Mac with Apple silicon and macOS 13 or later. Drag VocDive to the
+Applications folder, then eject the disk image. Quit any older version
+before launching this one.
+
+This build has a local ad hoc signature. It has no Apple Developer ID
+signature or notarization. macOS may prevent it from opening. Confirm that
+you trust the source and verify the SHA-256 checksum against the release.
+
+CONNECT TO VOLCENGINE ARK
+
+VocDive uses an Ark Agent Plan subscription. The download contains no key.
+If you already use the VocDive companion's local credential helper, open
+VocDive normally. Otherwise, quit VocDive and use this launch method in
+Terminal with the default macOS shell (zsh). Enter your own Agent Plan key
+at the hidden prompt. Keep Terminal open while using the app.
+
+  (
+    read -rs 'VOLCENGINE_AGENT_API_KEY?Ark Agent Plan key: '
+    echo
+    export VOLCENGINE_AGENT_API_KEY
+    /Applications/VocDive.app/Contents/MacOS/VocDive
+  )
+
+Repeat this step for each session. Never paste a key into the chat box.
+Model availability and usage limits depend on your plan.
+
+USE THE PANEL
+
+Press Control-Option-Space or choose Show VocDive from the menu bar.
+Open Settings and select a mode.
+
+Chat      Ask a question without sharing your screen.
+Screen    Send a screenshot of the main display with your question.
+Control   Review each proposed click or keystroke before it runs.
+
+Screen and Control send screenshots to Ark. Move private information off
+the main display first. Control may capture a new image after each action.
+Grant Screen Recording for screenshots and Accessibility for desktop input.
+
+To use voice, click the microphone and confirm the first prompt of the
+session. Audio streams to Doubao until stopped. Press Esc to stop voice
+or cancel a task. Reading replies aloud is optional and uses Doubao.
+
+Built on OpenSkydive. The app includes its MIT license and attribution.
+https://github.com/hengne/VocDive

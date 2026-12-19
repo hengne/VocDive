@@ -1,5 +1,5 @@
 let prefs;
-const labels = { chat: "对话", see: "看屏", act: "操作" };
+const labels = { chat: "Chat", see: "Screen", act: "Control" };
 function silence() {
   const old = playback;
   playback = null;
@@ -30,26 +30,26 @@ function displayModel() {
   $("mode").textContent = labels[prefs.mode];
   $("mode").dataset.kind = prefs.mode;
   $("activeModel").textContent = {
-    deepseek: "DeepSeek Flash",
-    doubao: "豆包 Seed",
-    auto: "方舟 Auto",
+    deepseek: "DeepSeek",
+    doubao: "Doubao Seed",
+    auto: "Ark Auto",
   }[prefs.modelId];
   $("identity").hidden = false;
   input.placeholder = {
-    chat: "问问 VocDive…",
-    see: "询问主屏上的内容…",
-    act: "让 VocDive 操作…",
+    chat: "Ask VocDive…",
+    see: "Ask about this…",
+    act: "Describe a task…",
   }[prefs.mode];
   refresh();
 }
 function updateRights(rights) {
   for (const [id, label] of Object.entries({
-    input: "辅助功能",
-    screen: "录屏",
-    mic: "麦克风",
+    input: "Accessibility",
+    screen: "Screen Recording",
+    mic: "Microphone",
   })) {
     const ok = rights[id] === "ready";
-    $(id).textContent = (ok ? "✓ " : "开启") + label;
+    $(id).textContent = (ok ? "✓ " : "") + label;
     $(id).disabled = ok;
   }
 }
@@ -77,9 +77,9 @@ async function openSettings() {
   $("planModel").value = prefs.modelId;
   restrictModel();
   $("speak").checked = prefs.speaker;
-  $("shortcutLabel").textContent = prefs.shortcut + " 唤起浮窗";
+  $("shortcutLabel").textContent = "Show panel · " + prefs.shortcut;
   $("settingsNote").textContent =
-    "按需开启权限。更改系统授权后可能需要重新打开应用。";
+    "Grant permissions as needed. Reopen VocDive after changes.";
   updateRights(prefs.permissions);
   $("settings").hidden = false;
   $("command").hidden = true;
@@ -113,7 +113,8 @@ for (const id of ["input", "screen", "mic"])
     try {
       updateRights(await sky.invoke("permissions", id));
     } catch {
-      $("settingsNote").textContent = "请在系统设置的隐私与安全性中检查权限。";
+      $("settingsNote").textContent =
+        "Check Privacy & Security in System Settings.";
     }
   };
 window.addEventListener("focus", async () => {
@@ -124,7 +125,7 @@ sky
   .invoke("settings")
   .then((s) => {
     prefs = s;
-    setUiLanguage("zh");
+    setUiLanguage("en");
     displayModel();
   })
   .catch(fail);

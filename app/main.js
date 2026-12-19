@@ -50,7 +50,7 @@ const {
   alignWindowsPointer,
 } = require("./input-guard");
 const { translate } = require("./i18n");
-let locale = "en";
+const locale = "en";
 const tr = (text, values) => translate(locale, text, values);
 let visibility;
 let mode = "chat",
@@ -65,7 +65,7 @@ function quiet() {
 }
 async function readAnswer(message) {
   quiet();
-  if (!speaker || !message || message === "操作已取消") return;
+  if (!speaker || !message || message === "Action cancelled") return;
   const token = (synthesis = new AbortController());
   ui("speaking");
   try {
@@ -74,7 +74,7 @@ async function readAnswer(message) {
   } catch {
     if (!token.signal.aborted) {
       quiet();
-      status("朗读未完成，请检查语音额度或回答长度。");
+      status("Speech failed. Check your plan quota or reply length.");
     }
   }
 }
@@ -143,10 +143,11 @@ function settings() {
 }
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
-    { label: "显示 VocDive", click: show },
-    { label: "停止并关麦", click: () => stop() },
+    { label: "About VocDive", click: () => app.showAboutPanel() },
+    { label: "Show VocDive", click: show },
+    { label: "Stop and mute microphone", click: () => stop() },
     { type: "separator" },
-    { label: "退出 VocDive", click: () => app.quit() },
+    { label: "Quit VocDive", click: () => app.quit() },
   ]);
 }
 ipcMain.handle("settings", settings);
@@ -156,7 +157,7 @@ ipcMain.handle("options", (event, opts) => {
     !Object.hasOwn(plan.modes, opts?.mode) ||
     typeof opts.speaker !== "boolean"
   )
-    throw Error("无效设置");
+    throw Error("Invalid settings.");
   plan.selectModel(opts.mode, opts.modelId);
   stop();
   mode = opts.mode;
@@ -316,7 +317,7 @@ function stop(message = "") {
   status(message);
 }
 function listeningTip() {
-  return "VocDive · 正在收音 · " + plan.modes[mode];
+  return "VocDive · Listening · " + plan.modes[mode];
 }
 function finish(message) {
   const unverified = guard.unverified;
@@ -992,12 +993,12 @@ ipcMain.handle("voice", async (event, automatic = false) => {
     try {
       const result = await dialog.showMessageBox(bar, {
         type: "question",
-        buttons: ["取消", "开始收音"],
+        buttons: ["Cancel", "Start listening"],
         defaultId: 0,
         cancelId: 0,
-        message: "开启豆包语音识别？",
+        message: "Start Doubao voice recognition?",
         detail:
-          "本次运行中，点麦克风后会持续发送语音至火山方舟。看屏与操作模式还会在提问时发送主屏截图。按 Esc 停止。",
+          "Voice streams to Volcengine Ark until you press Esc. Screen and Control modes also send screenshots of your main display. This prompt appears once per session.",
       });
       if (result.response !== 1 || requested !== epoch) return;
       micConfirmed = true;
@@ -1015,7 +1016,7 @@ ipcMain.handle("voice", async (event, automatic = false) => {
   const client = connect();
   watchEscape();
   ui("busy", true);
-  status("正在连接豆包语音…");
+  status("Connecting to Doubao…");
   try {
     await client.voiceReady();
   } catch (e) {
@@ -1115,9 +1116,14 @@ if (!app.requestSingleInstanceLock() || process.argv.includes("--stop"))
   app.quit();
 else
   app.whenReady().then(() => {
-    locale = "zh";
+    app.setAboutPanelOptions({
+      applicationName: "VocDive",
+      applicationVersion: app.getVersion(),
+      credits:
+        "Hengne Li <lihengne@gmail.com>\nBased on OpenSkydive (MIT License).",
+    });
     configPath = path.join(app.getPath("userData"), "preferences.json");
-    config = { provider: "deepseek", language: "zh-Hans", onboarded: true };
+    config = { provider: "deepseek", language: "en", onboarded: true };
     session.defaultSession.setPermissionRequestHandler(
       (wc, permission, callback, details) => {
         callback(
@@ -1178,8 +1184,8 @@ else
       } else show();
     };
     shortcut = globalShortcut.register("Control+Option+Space", toggle)
-      ? "⌃⌥空格"
-      : "菜单栏";
+      ? "⌃⌥Space"
+      : "Menu bar";
     tray = new Tray(
       nativeImage
         .createFromPath(path.join(__dirname, "../assets/tray.png"))

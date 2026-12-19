@@ -583,7 +583,7 @@ footer {
 }
 #state {
   flex: none;
-  max-width: calc(100% - 16px);
+  max-width: calc(100% - 64px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -901,6 +901,7 @@ footer button {
 body.collapsed #grip,
 body.collapsed #prompt,
 body.collapsed #langBar,
+body.collapsed #mode,
 body.collapsed #gear,
 body.collapsed #opacity,
 body.collapsed #response,
@@ -947,7 +948,7 @@ body.collapsed #command #go {
 #identity.listening #state {
   margin-inline-start: 0;
 }
-#mode {
+#command #mode {
   color: var(--blue);
   background: color-mix(in srgb, var(--blue) 10%, transparent);
   font-size: 12px;
@@ -1013,6 +1014,9 @@ body.collapsed #command #go {
   display: flex;
   gap: 8px;
   margin: 14px 8px 7px;
+}
+#rights button:nth-child(2) {
+  flex-grow: 1.4;
 }
 #rights button {
   border: 1px solid var(--line);

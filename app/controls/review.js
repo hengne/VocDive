@@ -74,15 +74,15 @@ function approve({ step, item, frame, signal }, tr) {
       : step.action === "copy_region"
         ? tr("Replace the clipboard with a screenshot")
         : step.action === "scroll"
-          ? (step.dy > 0 ? "向下 " : "向上 ") + Math.abs(step.dy)
+          ? (step.dy > 0 ? "Down " : "Up ") + Math.abs(step.dy)
           : step.action === "move"
             ? step.x + ", " + step.y
             : step.text;
   const action = tr(
     {
-      open: "打开应用",
-      move: "移动指针",
-      scroll: "滚动",
+      open: "Open app",
+      move: "Move pointer",
+      scroll: "Scroll",
       click: "Click",
       double_click: "Double-click",
       right_click: "Right-click",

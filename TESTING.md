@@ -1,0 +1,47 @@
+# VocDive testing and limitations
+
+## Release checks
+
+Run `npm run test:plan` for the 58 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
+
+The offline UI test checks the author metadata, English labels, default Chat mode, mode switching and button widths. It does not grant or verify system permissions for a new installation.
+
+## Earlier development tests
+
+The following measurements were collected before the English release build. They are individual observations on one Mac. They do not establish relative model speed or production reliability.
+
+### Native clicks and visual feedback
+
+An isolated Electron process loaded the installed app's inference, speech, review, validation and pointer modules. It captured only its own test window. A button revealed a random five-digit code after a native click. A Swift helper checked that the target belonged to the test process. The test harness approved one action inside its own button. An earlier run stopped before any click because it could not verify focus and ownership.
+
+| Input | Model | Native clicks | Displayed and reported code | Elapsed |
+| --- | --- | ---: | --- | ---: |
+| Text | Doubao Seed Evolving | 1 | 42829 | 4.890 s |
+| Text | DeepSeek V4.1 Flash 1214 | 1 | 10886 | 2.841 s |
+| Synthetic voice | Doubao Seed Evolving | 1 | 40819 | 12.696 s |
+| Synthetic voice | DeepSeek V4.1 Flash 1214 | 1 | 20201 | 9.927 s |
+
+Each trial involved two inference requests. Synthetic voice trials streamed PCM to Doubao at normal speed. Timing included transcription, screen analysis, action review, result verification and speech synthesis. The input clip was prepared in advance. Each response contained about one second of non-silent PCM. Playback quality was not assessed.
+
+### Media and conversation
+
+- The panel test confirmed that empty submissions did not start voice input, Chat requested no screenshots, Screen identified the synthetic button B-713 and cancelling an action stopped the test.
+- Doubao transcribed a generated recording, identified B-713 and returned about three seconds of speech. Separate simulated tool tests also returned B-713 after each model received a tool result.
+- Ark Auto accepted images, audio, MP4 and a joint audio/video request. For a six-second video with three different button states, it reported the blue codes in order (640, 803, 978 in 4.260 s). Reversing the video states yielded the reverse order (978, 803, 640 in 11.702 s). These times measure completed file requests. The service reported the model as auto without identifying the underlying model.
+
+## Running optional online tests
+
+These tests use the configured Agent Plan key and consume quota. Video tests need ffmpeg and ffprobe. Native tests require the app under the current user's Applications folder, an idle desktop and Accessibility permission for the test runner. The mouse moves and clicks inside the test window. Run each command separately.
+
+```sh
+node voc/dynamic.cjs
+swiftc voc/WindowOwner.swift -o voc/test-owner
+node_modules/.bin/electron voc/window.cjs --test-window-click
+node_modules/.bin/electron voc/window.cjs --test-window-click --speech
+```
+
+## Scope
+
+The app uses on-demand screenshots and sends only the latest image in each inference request. A turn is limited to six model requests. Inference uses the Ark Agent Plan chat endpoint, with separate Doubao subscription endpoints for transcription and speech. No local inference or fallback to a pay-as-you-go endpoint is configured.
+
+The isolated tests did not use a real microphone, share the desktop, type into another app or verify a fresh user's permissions. Continuous video streaming, overlapping speakers, interruption during speech and long-running tasks were not evaluated. A previous development build unexpectedly displayed a speech connection message at startup. It was not determined whether audio was sent. The current build requires an explicit microphone click and first-use confirmation each session.

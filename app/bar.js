@@ -65,7 +65,7 @@ function showFeedback(data) {
   }
   const reason = STUCK_TEXT[data.reason] || STUCK_TEXT.nochange;
   $("feedbackText").textContent =
-    tr(reason) + (data.step ? "（" + data.step + "）" : "");
+    tr(reason) + (data.step ? " (" + data.step + ")" : "");
   $("retryCmd").textContent = tr("Retry once");
   $("takeover").textContent = tr("Take over");
   feedback.hidden = false;
@@ -496,7 +496,7 @@ sky.on("ui", async (name, data) => {
     case "pcm":
       playVoice(data).catch(() => {
         silence();
-        status("无法播放语音");
+        status("Could not play audio.");
       });
       break;
     case "setup":
