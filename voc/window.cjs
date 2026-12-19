@@ -266,7 +266,7 @@ app
       systemPreferences.isTrustedAccessibilityClient(false),
       "Test runner needs Accessibility",
     );
-    key = plan.credential();
+    key = require("./test-key.cjs")();
     if (process.argv.includes("--speech")) {
       const pcm = await plan.speak(
         "请点击蓝色开始按钮一次并只回答变绿后显示的五位数字。",

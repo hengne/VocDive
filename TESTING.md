@@ -2,9 +2,9 @@
 
 ## Release checks
 
-Run `npm run test:plan` for the 58 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
+Run `npm run test:plan` for the 63 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
 
-The offline UI test checks the author metadata, English labels, default Chat mode, mode switching and button widths. It does not grant or verify system permissions for a new installation.
+The packaged UI test uses an isolated profile and random test values. It checks first-run setup, encrypted storage, owner-only file permissions, invalid replacements, saving a new key, retrieval after a process restart, a mocked authentication header, removal and cancellation. The test also checks author metadata, English labels, Chat mode, mode switching and button widths. No real subscription request is made. Access to the microphone and display is blocked. macOS Keychain access is required. A saved key indicates local storage only. The tests do not check whether a user's key is valid with Ark.
 
 ## Earlier development tests
 
@@ -31,7 +31,7 @@ Each trial involved two inference requests. Synthetic voice trials streamed PCM 
 
 ## Running optional online tests
 
-These tests use the configured Agent Plan key and consume quota. Video tests need ffmpeg and ffprobe. Native tests require the app under the current user's Applications folder, an idle desktop and Accessibility permission for the test runner. The mouse moves and clicks inside the test window. Run each command separately.
+These optional development scripts use VOLCENGINE_AGENT_API_KEY or the legacy development helper and consume quota. They are excluded from the app bundle. Video tests need ffmpeg and ffprobe. Native tests require the app under the current user's Applications folder, an idle desktop and Accessibility permission for the test runner. The mouse moves and clicks inside the test window. Run each command separately.
 
 ```sh
 node voc/dynamic.cjs

@@ -6,11 +6,21 @@ A floating macOS assistant for Volcengine Ark Agent Plan. Ask a question, share 
 
 ## Download
 
-[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.0/VocDive-0.1.0-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.0)
+[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.1/VocDive-0.1.1-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.1)
 
 Use an Apple silicon Mac running macOS 13 or later. Sign in to a GitHub account with repository access. Open the disk image, drag VocDive to Applications, and eject the disk image. This build has an ad hoc signature and has not been notarized by Apple. macOS may block first launch.
 
-VocDive requires your own **Ark Agent Plan** key. No credentials are bundled. Follow the [installation and key setup guide](packaging/Read%20Me.txt) in the disk image. Users of the existing local credential helper can continue to launch VocDive from Finder.
+## Connect your account
+
+1. Open VocDive. Settings appears automatically the first time.
+2. Paste your own **Ark Agent Plan API key** into the masked field and select **Save key**.
+3. Select **Apply** and ask a question. Saving the key is local. Ark first checks it when you use the service.
+
+Use the gear button to open Settings later. **Replace** changes the key, and **Remove** deletes the local copy after confirmation. Removing it leaves the key active in your Ark account. Model calls and optional voice features use the same saved key.
+
+VocDive uses [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) with macOS Keychain. The encrypted configuration is stored at `~/Library/Application Support/VocDive/ark-config.json` by default. Set up each Mac separately. The app includes no credentials. If you are upgrading from 0.1.0, enter your own key once. The desktop app no longer reads a shell variable or a companion helper. A local signature change may prompt macOS to ask for Keychain access again.
+
+[Installation guide](packaging/Read%20Me.txt)
 
 ## Using VocDive
 

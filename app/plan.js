@@ -1,7 +1,3 @@
-// Only the main process reads the existing Agent Plan credential. Never pass it through IPC.
-const { execFileSync } = require("node:child_process");
-const path = require("node:path");
-const { homedir } = require("node:os");
 const CHAT = "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions";
 const ASR = "wss://openspeech.bytedance.com/api/v3/plan/sauc/bigmodel_async";
 const TTS = "https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional";
@@ -19,33 +15,6 @@ function selectModel(mode, id) {
   )
     throw Error("This model is unavailable in the selected mode.");
   return models[id];
-}
-function credential() {
-  if (process.env.VOLCENGINE_AGENT_API_KEY)
-    return process.env.VOLCENGINE_AGENT_API_KEY;
-  const root = path.join(homedir(), "install", "火山助手");
-  try {
-    const key = execFileSync(
-      path.join(root, ".venv/bin/python"),
-      [
-        "-I",
-        "-B",
-        "-c",
-        "import sys;sys.path.insert(0,sys.argv[1]);import ark;print(ark.key())",
-        root,
-      ],
-      {
-        timeout: 5000,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-        env: { HOME: homedir(), PATH: "/usr/bin:/bin" },
-      },
-    ).trim();
-    if (key && !/\s/.test(key)) return key;
-  } catch {}
-  throw Error(
-    "Set VOLCENGINE_AGENT_API_KEY to your Agent Plan key. See Read Me.txt for setup.",
-  );
 }
 const modes = { chat: "Chat", see: "Screen", act: "Control" };
 function prompt(mode) {
@@ -108,7 +77,6 @@ module.exports = {
   ASR,
   TTS,
   MODEL,
-  credential,
   prompt,
   modes,
   speak,

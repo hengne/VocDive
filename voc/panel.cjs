@@ -12,7 +12,18 @@ const fs = require("node:fs"),
 const { setTimeout: sleep } = require("node:timers/promises");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vocdive-panel-"));
 app.setPath("userData", tmp);
-app.on("quit", () => fs.rmSync(tmp, { recursive: true, force: true }));
+app.on("quit", () => {
+  try {
+    fs.rmSync(tmp, {
+      recursive: true,
+      force: true,
+      maxRetries: 4,
+      retryDelay: 100,
+    });
+  } catch {
+    console.warn("Could not remove the temporary test profile.");
+  }
+});
 let failures = [],
   reads = 0,
   actions = 0;
@@ -182,6 +193,10 @@ async function test() {
     "PASS. Chat read no screen, fixture vision, preview cancelled. No real device input.",
   );
 }
+// This optional live developer test uses the developer credential only in its isolated process.
+const { ArkConfig } = require("../app/ark-config");
+ArkConfig.prototype.hasKey = () => true;
+ArkConfig.prototype.read = async () => require("./test-key.cjs")();
 require("../app/main");
 test()
   .then(() => app.quit())

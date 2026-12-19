@@ -122,59 +122,84 @@
         <header>
           <img src="../assets/icon.png" width="36" alt="" />
           <div>
-            <strong>VocDive</strong><small>Ark Agent Plan · Doubao voice</small>
+            <strong>VocDive Settings</strong
+            ><small>Volcengine Ark Agent Plan</small>
           </div>
           <button id="back" type="button" aria-label="Back">×</button>
         </header>
-        <fieldset id="modes">
-          <legend>Choose a mode</legend>
-          <label
-            ><input type="radio" name="mode" value="chat" checked /><span
-              >Chat<small
-                >Send text or voice transcripts without screenshots.</small
-              ></span
-            ></label
+        <section id="keyPanel">
+          <div class="keyHeading">
+            <label for="arkKey">Ark Agent Plan API key</label>
+            <span id="keyState">Not configured</span>
+            <button type="button" id="removeKey" hidden>Remove</button>
+          </div>
+          <div class="keyRow">
+            <input
+              id="arkKey"
+              type="password"
+              placeholder="Paste your API key"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              autocorrect="off"
+              aria-describedby="keyNote"
+            />
+            <button type="button" id="storeKey" class="primary">
+              Save key
+            </button>
+          </div>
+          <small id="keyNote" role="status"></small>
+        </section>
+        <div id="generalSettings">
+          <fieldset id="modes">
+            <legend>Choose a mode</legend>
+            <label
+              ><input type="radio" name="mode" value="chat" checked /><span
+                >Chat<small
+                  >Send text or voice transcripts without screenshots.</small
+                ></span
+              ></label
+            >
+            <label
+              ><input type="radio" name="mode" value="see" /><span
+                >Screen<small
+                  >Ask about your main display without taking actions.</small
+                ></span
+              ></label
+            >
+            <label
+              ><input type="radio" name="mode" value="act" /><span
+                >Control<small
+                  >Share screenshots and review each click or keystroke.</small
+                ></span
+              ></label
+            >
+          </fieldset>
+          <label class="modelLine"
+            >Model<select id="planModel">
+              <option value="deepseek">DeepSeek V4.1 Flash 1214</option>
+              <option value="doubao">Doubao Seed Evolving</option>
+              <option value="auto">Ark Auto (Chat and Screen)</option>
+            </select></label
           >
-          <label
-            ><input type="radio" name="mode" value="see" /><span
-              >Screen<small
-                >Ask about your main display without taking actions.</small
-              ></span
-            ></label
+          <label class="read"
+            ><input id="speak" type="checkbox" />Read replies aloud with
+            Doubao</label
           >
-          <label
-            ><input type="radio" name="mode" value="act" /><span
-              >Control<small
-                >Share screenshots and review each click or keystroke.</small
-              ></span
-            ></label
+          <small class="hint"
+            >Esc stops voice input. Switching modes clears the chat.</small
           >
-        </fieldset>
-        <label class="modelLine"
-          >Model<select id="planModel">
-            <option value="deepseek">DeepSeek V4.1 Flash 1214</option>
-            <option value="doubao">Doubao Seed Evolving</option>
-            <option value="auto">Ark Auto (Chat and Screen)</option>
-          </select></label
-        >
-        <label class="read"
-          ><input id="speak" type="checkbox" />Read replies aloud with
-          Doubao</label
-        >
-        <small class="hint"
-          >Voice streams until you press Esc. Changing modes clears the chat.
-          VocDive opens in Chat mode.</small
-        >
-        <div id="rights">
-          <button type="button" id="mic">Microphone</button
-          ><button type="button" id="screen">Screen Recording</button
-          ><button type="button" id="input">Accessibility</button>
+          <div id="rights">
+            <button type="button" id="mic">Microphone</button
+            ><button type="button" id="screen">Screen Recording</button
+            ><button type="button" id="input">Accessibility</button>
+          </div>
+          <small class="hint" id="settingsNote"></small>
+          <footer>
+            <span id="shortcutLabel"></span
+            ><button id="save" class="primary">Apply</button>
+          </footer>
         </div>
-        <small class="hint" id="settingsNote"></small>
-        <footer>
-          <span id="shortcutLabel"></span
-          ><button id="save" class="primary">Apply</button>
-        </footer>
       </form>
     </main>
     <script src="i18n.js"></script>

@@ -8,6 +8,7 @@ const {
   screen,
   desktopCapturer,
   session,
+  safeStorage,
   systemPreferences,
 
   clipboard,
@@ -32,6 +33,9 @@ const {
 } = require("./commands");
 const { DeepSeek } = require("./deepseek");
 const plan = require("./plan");
+const { ArkConfig } = require("./ark-config");
+let credentials,
+  editingKey = false;
 const { permissions, requestMicrophone } = require("./permissions");
 const { compact, BarBounds } = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
@@ -69,7 +73,7 @@ async function readAnswer(message) {
   const token = (synthesis = new AbortController());
   ui("speaking");
   try {
-    const pcm = await plan.speak(message, plan.credential(), token.signal);
+    const pcm = await plan.speak(message, live.key, token.signal);
     if (!token.signal.aborted) ui("pcm", pcm);
   } catch {
     if (!token.signal.aborted) {
@@ -138,7 +142,7 @@ function settings() {
     model: plan.models[modelId],
     shortcut,
     permissions: permissionState(),
-    onboarded: true,
+    onboarded: credentials.hasKey(),
   };
 }
 function buildTrayMenu() {
@@ -151,6 +155,41 @@ function buildTrayMenu() {
   ]);
 }
 ipcMain.handle("settings", settings);
+ipcMain.handle("arkKey", async (event, action, value) => {
+  if (
+    !bar ||
+    bar.isDestroyed() ||
+    event.sender !== bar.webContents ||
+    event.senderFrame !== bar.webContents.mainFrame ||
+    !showingSettings ||
+    editingKey ||
+    !["save", "remove"].includes(action)
+  )
+    return { error: "Open Settings and try again." };
+  editingKey = true;
+  try {
+    if (action === "remove") {
+      const decision = await dialog.showMessageBox(bar, {
+        type: "question",
+        buttons: ["Cancel", "Remove key"],
+        defaultId: 0,
+        cancelId: 0,
+        message: "Remove the saved API key from this Mac?",
+        detail:
+          "This ends the current session. Your key stays active in your Ark account.",
+      });
+      if (decision.response !== 1) return { cancelled: true };
+    }
+    stop();
+    if (action === "remove") credentials.remove();
+    else await credentials.save(value);
+    return { settings: settings() };
+  } catch (error) {
+    return { error: error.message };
+  } finally {
+    editingKey = false;
+  }
+});
 ipcMain.handle("options", (event, opts) => {
   if (
     event.sender !== bar.webContents ||
@@ -867,10 +906,12 @@ async function execute(steps, localOnly) {
   return result;
 }
 
-function connect() {
+async function connect(token) {
   clearTimeout(idleTimer);
   if (live) return live;
-  const key = plan.credential();
+  const key = await credentials.read();
+  if (token !== epoch || editingKey) return null;
+  if (live) return live;
   const client = new DeepSeek(key, {
     mode,
     modelId,
@@ -984,6 +1025,9 @@ ipcMain.handle("voice", async (event, automatic = false) => {
     busy ||
     voice ||
     automatic ||
+    editingKey ||
+    showingSettings ||
+    !credentials.hasKey() ||
     confirmingMic
   )
     return;
@@ -1013,7 +1057,8 @@ ipcMain.handle("voice", async (event, automatic = false) => {
     );
   if (requested !== epoch || busy || voice) return;
   quiet();
-  const client = connect();
+  const client = await connect(requested);
+  if (!client || requested !== epoch) return;
   watchEscape();
   ui("busy", true);
   status("Connecting to Doubao…");
@@ -1039,6 +1084,9 @@ ipcMain.on("command", async (event, input) => {
     typeof input !== "string" ||
     !input.trim() ||
     input.length > 8000 ||
+    editingKey ||
+    showingSettings ||
+    !credentials.hasKey() ||
     reviewing()
   )
     return;
@@ -1053,7 +1101,9 @@ ipcMain.on("command", async (event, input) => {
   ui("heard", input);
   try {
     await release();
-    if (token === epoch) await connect().ask(input);
+    if (token !== epoch) return;
+    const client = await connect(token);
+    if (client && token === epoch) await client.ask(input);
   } catch (e) {
     if (token === epoch) stop(e.message);
   }
@@ -1122,6 +1172,7 @@ else
       credits:
         "Hengne Li <lihengne@gmail.com>\nBased on OpenSkydive (MIT License).",
     });
+    credentials = new ArkConfig(app.getPath("userData"), safeStorage);
     configPath = path.join(app.getPath("userData"), "preferences.json");
     config = { provider: "deepseek", language: "en", onboarded: true };
     session.defaultSession.setPermissionRequestHandler(

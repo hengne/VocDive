@@ -1,7 +1,7 @@
 {
   "name": "vocdive-plan",
   "productName": "VocDive",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "A floating macOS assistant for Volcengine Ark Agent Plan.",
   "author": {
@@ -29,7 +29,7 @@
     "demo-previews": "node scripts/start.js scripts/demo-previews.js",
     "screenshots": "node scripts/start.js scripts/screenshots.js",
     "costs": "node scripts/costs.js",
-    "test:plan": "node --test voc/plan.test.cjs test/chat-stream.test.js test/control-guard.test.js test/input-guard.test.js test/mac-controls.test.js test/bar-bounds.test.js",
+    "test:plan": "node --test voc/ark-config.test.cjs voc/plan.test.cjs test/chat-stream.test.js test/control-guard.test.js test/input-guard.test.js test/mac-controls.test.js test/bar-bounds.test.js",
     "dmg": "bash voc/dmg.sh"
   },
   "build": {
@@ -57,7 +57,7 @@
       "extendInfo": {
         "NSMicrophoneUsageDescription": "When you start voice input, VocDive streams your microphone audio to Doubao for transcription.",
         "NSHumanReadableCopyright": "VocDive by Hengne Li <lihengne@gmail.com>. Includes OpenSkydive under the MIT License.",
-        "CFBundleGetInfoString": "VocDive 0.1.0 by Hengne Li <lihengne@gmail.com>"
+        "CFBundleGetInfoString": "VocDive 0.1.1 by Hengne Li <lihengne@gmail.com>"
       },
       "files": [
         "app/**",

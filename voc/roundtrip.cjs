@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { DeepSeek } = require("../app/deepseek");
 const plan = require("../app/plan");
-const key = plan.credential();
+const key = require("./test-key.cjs")();
 const frame =
   "data:image/jpeg;base64," +
   fs.readFileSync(path.join(__dirname, "fixture.jpg")).toString("base64");

@@ -4,7 +4,7 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const plan = require("../app/plan");
 const fixture = path.join(__dirname, "fixture.jpg");
-const key = plan.credential();
+const key = require("./test-key.cjs")();
 const cases = {
   image: () => ({
     type: "image_url",

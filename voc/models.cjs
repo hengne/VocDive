@@ -10,7 +10,7 @@ const picture = fs
   const results = [];
   for (const modelId of ["doubao", "auto"]) {
     let answer, problem;
-    const client = new DeepSeek(plan.credential(), {
+    const client = new DeepSeek(require("./test-key.cjs")(), {
       modelId,
       mode: "see",
       status() {},

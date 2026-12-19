@@ -1051,10 +1051,10 @@ body.collapsed #command #go {
   margin: 0;
 }
 #modes {
-  margin: 12px 0 8px;
+  margin: 8px 0 5px;
 }
 #modes label {
-  padding: 8px 12px;
+  padding: 5px 12px;
 }
 #settings {
   padding-top: 15px;
@@ -1063,4 +1063,82 @@ body.collapsed #command #go {
 }
 #settings footer {
   margin-top: 8px;
+}
+
+#keyPanel {
+  margin: 14px 0 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--blue) 4%, transparent);
+  border-radius: 13px;
+}
+.keyHeading,
+.keyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.keyHeading label {
+  font-size: 13px;
+  font-weight: 600;
+  margin-right: auto;
+}
+#keyState,
+#keyNote,
+#removeKey {
+  font-size: 12px;
+  color: var(--muted);
+}
+#keyState.saved {
+  color: light-dark(#087350, #77dbaa);
+}
+#removeKey,
+#keyNote.error {
+  color: light-dark(#ad302e, #ff9a94);
+}
+#removeKey {
+  padding: 0 4px;
+  height: auto;
+}
+.keyRow {
+  margin: 8px 0 5px;
+}
+#arkKey {
+  background: var(--surface);
+  padding: 7px 10px;
+  font-size: 13px;
+}
+#storeKey {
+  white-space: nowrap;
+  flex: none;
+  font-size: 13px;
+  height: 34px;
+  padding: 5px 13px;
+}
+#keyNote {
+  display: block;
+  line-height: 1.4;
+}
+#settings footer {
+  position: sticky;
+  bottom: -10px;
+  background: var(--surface);
+}
+#generalSettings .read {
+  padding: 7px 12px;
+}
+#rights {
+  margin-top: 9px;
+}
+#settings label {
+  margin: 0;
+}
+#settings .keyHeading label {
+  margin-right: auto;
+}
+#settings .modelLine {
+  margin: 8px 0 5px;
+}
+#settings footer {
+  position: static;
 }

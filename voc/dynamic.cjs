@@ -4,7 +4,7 @@ const { Resvg } = require("@resvg/resvg-js");
 const { execFileSync } = require("node:child_process");
 const { randomInt } = require("node:crypto");
 const plan = require("../app/plan");
-const key = plan.credential();
+const key = require("./test-key.cjs")();
 const ff = (args, input) =>
   execFileSync("ffmpeg", ["-v", "error", ...args, "pipe:1"], { input });
 function render(blue, gray, swap) {

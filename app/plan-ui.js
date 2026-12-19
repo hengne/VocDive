@@ -35,11 +35,14 @@ function displayModel() {
     auto: "Ark Auto",
   }[prefs.modelId];
   $("identity").hidden = false;
-  input.placeholder = {
-    chat: "Ask VocDive…",
-    see: "Ask about this…",
-    act: "Describe a task…",
-  }[prefs.mode];
+  input.readOnly = !prefs.onboarded;
+  input.placeholder = !prefs.onboarded
+    ? "Set up API key…"
+    : {
+        chat: "Ask VocDive…",
+        see: "Ask about this…",
+        act: "Describe a task…",
+      }[prefs.mode];
   refresh();
 }
 function updateRights(rights) {
@@ -69,6 +72,80 @@ $("modes").onchange = () => {
         : "deepseek";
   restrictModel();
 };
+let savingKey = false;
+function keyNote(text, error = false) {
+  $("keyNote").textContent = text;
+  $("keyNote").classList.toggle("error", error);
+}
+function renderKey() {
+  $("arkKey").value = "";
+  $("arkKey").placeholder = prefs.onboarded
+    ? "Paste a replacement key"
+    : "Paste your API key";
+  $("keyState").textContent = prefs.onboarded ? "Saved" : "Not configured";
+  $("keyState").classList.toggle("saved", prefs.onboarded);
+  $("storeKey").textContent = prefs.onboarded ? "Replace" : "Save key";
+  $("storeKey").disabled = true;
+  $("removeKey").hidden = !prefs.onboarded;
+  $("generalSettings").hidden = !prefs.onboarded;
+  keyNote(
+    prefs.onboarded
+      ? "Encrypted on this Mac. Leave blank to keep the saved key."
+      : "VocDive encrypts your key and saves it on this Mac.",
+  );
+}
+$("arkKey").oninput = () => {
+  $("storeKey").disabled = savingKey || !$("arkKey").value.trim();
+};
+async function updateKey(action) {
+  if (savingKey) return false;
+  savingKey = true;
+  $("back").disabled =
+    $("save").disabled =
+    $("storeKey").disabled =
+    $("removeKey").disabled =
+    $("arkKey").disabled =
+      true;
+  try {
+    const pending = sky.invoke(
+      "arkKey",
+      action,
+      action === "save" ? $("arkKey").value : undefined,
+    );
+    $("arkKey").value = "";
+    const result = await pending;
+    if (result.cancelled) return false;
+    if (result.error) {
+      keyNote(result.error, true);
+      return false;
+    }
+    prefs = result.settings;
+    renderKey();
+    displayModel();
+    $("settings").scrollTop = 0;
+    resizeBar();
+    return true;
+  } catch {
+    keyNote("Could not update the key. Try again.", true);
+    return false;
+  } finally {
+    savingKey = false;
+    $("back").disabled =
+      $("save").disabled =
+      $("removeKey").disabled =
+      $("arkKey").disabled =
+        false;
+    $("storeKey").disabled = true;
+  }
+}
+$("storeKey").onclick = () => updateKey("save");
+$("removeKey").onclick = () => updateKey("remove");
+$("arkKey").onkeydown = (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    if (!event.isComposing) $("storeKey").click();
+  }
+};
 async function openSettings() {
   expandIfCollapsed();
   if (voice || busy || playback || speaking) sky.send("stop");
@@ -81,13 +158,17 @@ async function openSettings() {
   $("settingsNote").textContent =
     "Grant permissions as needed. Reopen VocDive after changes.";
   updateRights(prefs.permissions);
+  renderKey();
   $("settings").hidden = false;
+  $("settings").scrollTop = 0;
+  if (!prefs.onboarded) $("arkKey").focus();
   $("command").hidden = true;
   $("response").hidden = true;
   resizeBar();
 }
 $("gear").onclick = $("mode").onclick = () => openSettings().catch(fail);
 $("back").onclick = () => {
+  $("arkKey").value = "";
   $("settings").hidden = true;
   $("command").hidden = false;
   showResponse();
@@ -97,6 +178,9 @@ $("back").onclick = () => {
 };
 $("settings").onsubmit = async (e) => {
   e.preventDefault();
+  if (savingKey) return;
+  if ($("arkKey").value && !(await updateKey("save"))) return;
+  if (!prefs.onboarded) return;
   const mode = $("settings").elements.mode.value;
   const speaker = $("speak").checked;
   const modelId = $("planModel").value;
@@ -127,5 +211,6 @@ sky
     prefs = s;
     setUiLanguage("en");
     displayModel();
+    if (!prefs.onboarded) return openSettings();
   })
   .catch(fail);

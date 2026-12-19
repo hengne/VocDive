@@ -73,7 +73,8 @@ function showFeedback(data) {
   scrollFeed();
 }
 function showResponse() {
-  $("response").hidden = !feed.childElementCount && notice.hidden;
+  $("response").hidden =
+    !$("settings").hidden || (!feed.childElementCount && notice.hidden);
 }
 function scrollFeed() {
   feed.scrollTop = feed.scrollHeight;
@@ -280,6 +281,9 @@ function fail(e) {
     e.message.replace(/^Error invoking remote method '[^']+': Error: /, ""),
   );
 }
+input.onclick = () => {
+  if (prefs && !prefs.onboarded) openSettings().catch(fail);
+};
 input.oninput = () => {
   refresh();
 };
@@ -382,6 +386,7 @@ async function startVoice(automatic) {
 $("command").onsubmit = async (e) => {
   e.preventDefault();
   if (!$("settings").hidden) return;
+  if (!prefs?.onboarded) return openSettings();
   if (input.value.trim()) {
     sky.send("command", input.value);
     input.value = "";
@@ -390,6 +395,7 @@ $("command").onsubmit = async (e) => {
 };
 $("go").onclick = async (e) => {
   if (!e.isTrusted || !$("settings").hidden) return;
+  if (!prefs?.onboarded) return openSettings();
   if (input.value.trim()) return $("command").requestSubmit();
   if (voice) return sky.send("stop");
   if (e.detail > 0 && !busy) await beginVoice();
@@ -511,7 +517,7 @@ sky.on("ui", async (name, data) => {
       displayModel(prefs.provider, data);
       break;
     case "focus":
-      input.focus();
+      if ($("settings").hidden) input.focus();
       break;
     case "status":
       status(data);

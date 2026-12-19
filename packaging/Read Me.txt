@@ -1,4 +1,4 @@
-VocDive 0.1.0 for Mac
+VocDive 0.1.1 for Mac
 Hengne Li <lihengne@gmail.com>
 
 INSTALL
@@ -13,21 +13,23 @@ you trust the source and verify the SHA-256 checksum against the release.
 
 CONNECT TO VOLCENGINE ARK
 
-VocDive uses an Ark Agent Plan subscription. The download contains no key.
-If you already use the VocDive companion's local credential helper, open
-VocDive normally. Otherwise, quit VocDive and use this launch method in
-Terminal with the default macOS shell (zsh). Enter your own Agent Plan key
-at the hidden prompt. Keep Terminal open while using the app.
+1. Open VocDive. Settings opens automatically on first launch.
+2. Paste your own Volcengine Ark Agent Plan API key in the masked field.
+3. Click Save key, then Apply. No Terminal commands are required.
 
-  (
-    read -rs 'VOLCENGINE_AGENT_API_KEY?Ark Agent Plan key: '
-    echo
-    export VOLCENGINE_AGENT_API_KEY
-    /Applications/VocDive.app/Contents/MacOS/VocDive
-  )
+To change the key, open Settings, paste the new key and click Replace.
+Remove deletes the local copy after confirmation. It does not revoke
+the key with Volcengine. Saving a key makes no network request. The
+first time you ask a question, Ark checks your credentials.
 
-Repeat this step for each session. Never paste a key into the chat box.
+The app encrypts the key using macOS Keychain-backed storage. Its
+configuration lives in your user account, outside the app bundle.
+Configure each Mac separately. Never paste a key into the chat box.
 Model availability and usage limits depend on your plan.
+
+If you used version 0.1.0, enter your key once in Settings. VocDive no
+longer imports a key from a shell or an external helper. macOS may ask
+you to allow Keychain access again after an update.
 
 USE THE PANEL
 

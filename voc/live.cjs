@@ -7,7 +7,7 @@ const plan = require("../app/plan"),
 const { DoubaoAsr } = require("../app/doubao-asr");
 const path = require("node:path");
 const root = path.resolve(__dirname, "../../火山助手");
-const key = plan.credential();
+const key = require("./test-key.cjs")();
 const load = (name) => fs.readFileSync(path.join(root, name));
 const frame =
   "data:image/jpeg;base64," +
