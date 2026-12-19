@@ -145,3 +145,73 @@ test("only the selected subscription models are exposed", () => {
   assert.deepEqual(Object.keys(plan.models), ["deepseek", "doubao", "auto"]);
   assert.throws(() => new DeepSeek("fake", { modelId: "other" }));
 });
+
+test("routine navigation can run, sensitive and uncertain targets need explicit review", () => {
+  const { needsReview } = require("../app/controls/guard");
+  for (const name of [
+    "Send",
+    "发送",
+    "转账",
+    "支付",
+    "付款",
+    "购买",
+    "删除",
+    "Delete",
+    "Pay now",
+    "Erase",
+    "Submit",
+    "Allow",
+    "Confirm",
+    "Continue",
+    "打开链接",
+    "Share",
+    "Next",
+    "",
+  ]) {
+    for (const role of [
+      "button",
+      "dockitem",
+      "desktopicon",
+      "menuitem",
+      "link",
+    ])
+      assert(
+        needsReview(
+          { action: "click", x: 120, y: 240, confirmed: true },
+          { role, name, x: 120, y: 240 },
+        ),
+        name,
+      );
+  }
+  for (const text of [
+    "enter",
+    "space",
+    "primary+enter",
+    "delete",
+    "primary+backspace",
+    "primary+v",
+    "primary+shift+enter",
+  ])
+    assert(needsReview({ action: "press", text }));
+  for (const step of [
+    { action: "type", text: "a" },
+    { action: "click", x: 1, y: 1 },
+    { action: "open", text: "Terminal" },
+    { action: "unknown" },
+  ])
+    assert(needsReview(step));
+  for (const step of [
+    { action: "open", text: "Calculator" },
+    { action: "open", text: "访达" },
+    { action: "scroll", dy: 200 },
+    { action: "move", x: 20, y: 20 },
+    { action: "press", text: "tab" },
+  ])
+    assert(!needsReview(step));
+  assert(
+    !needsReview(
+      { action: "click", x: 5, y: 6 },
+      { name: "返回", role: "button", x: 5, y: 6 },
+    ),
+  );
+});

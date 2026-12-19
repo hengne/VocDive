@@ -13,7 +13,9 @@ const uncertain =
 const changed =
   "The screen changed. Check the result in the new image before continuing.";
 const navigation =
-  /^(?:back|forward|previous page|next page|zoom in|zoom out|scroll up|scroll down|show more|show less|search|find|play|pause|mute|unmute)$/i;
+  /^(?:back|forward|previous page|next page|zoom in|zoom out|scroll up|scroll down|show more|show less|search|find|play|pause|返回|后退|前进|上一页|下一页|放大|缩小|向上滚动|向下滚动|显示更多|收起|搜索|查找|播放|暂停)$/i;
+const routineApp =
+  /^(?:finder|files|calculator|calendar|notes|textedit|notepad|browser|safari|chrome|google chrome|firefox|mail|music|preview|pages|keynote|numbers|deepseek|doubao|lark|slack|wechat|desktop|downloads|documents|pictures|videos|访达|计算器|日历|备忘录|文本编辑|浏览器|邮件|音乐|预览|微信|飞书|豆包)$/iu;
 const safeKey =
   /^(?:tab|shift\+tab|escape|left|right|up|down|home|end|pageup|pagedown|primary\+[lfta=\-1-9]|ctrl\+(?:shift\+)?tab)$/i;
 
@@ -32,9 +34,11 @@ function centerButton(step, item) {
 function needsReview(step, item) {
   if (step.action.includes("click")) {
     if (!item || !centered(step, item)) return true;
-    // Opening apps from the Dock or desktop should not interrupt a voice
-    // command with an approval card; those icons only launch apps.
-    if (item.role === "dockitem" || item.role === "desktopicon") return false;
+    if (item.role === "dockitem" || item.role === "desktopicon")
+      return (
+        !routineApp.test(item.name) ||
+        !["click", "double_click"].includes(step.action)
+      );
     return !(
       step.action === "click" &&
       item.role === "button" &&
@@ -42,7 +46,10 @@ function needsReview(step, item) {
     );
   }
   if (step.action === "press") return !safeKey.test(step.text);
-  return ["record", "copy_region", "type"].includes(step.action);
+  if (step.action === "open") return !routineApp.test((step.text || "").trim());
+  return !["move", "scroll", "wait", "label", "box", "line"].includes(
+    step.action,
+  );
 }
 const mutates = (s) =>
   s.action.includes("click") ||

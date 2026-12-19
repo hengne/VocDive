@@ -1,4 +1,4 @@
-VocDive 0.1.1 for Mac
+VocDive 0.1.2 for Mac
 Hengne Li <lihengne@gmail.com>
 
 INSTALL
@@ -24,7 +24,7 @@ first time you ask a question, Ark checks your credentials.
 
 The app encrypts the key using macOS Keychain-backed storage. Its
 configuration lives in your user account, outside the app bundle.
-Configure each Mac separately. Never paste a key into the chat box.
+Configure each Mac separately. Never paste a key into the task field.
 Model availability and usage limits depend on your plan.
 
 If you used version 0.1.0, enter your key once in Settings. VocDive no
@@ -33,20 +33,26 @@ you to allow Keychain access again after an update.
 
 USE THE PANEL
 
-Press Control-Option-Space or choose Show VocDive from the menu bar.
-Open Settings and select a mode.
+VocDive opens in computer control with the microphone off. Type a task or
+click the mic. Audio streams to Doubao until you stop it. Doubao reads short
+results aloud by default. Speech and replies stay off the panel even when
+muted. In Settings, choose DeepSeek or Doubao for desktop control.
 
-Chat      Ask a question without sharing your screen.
-Screen    Send a screenshot of the main display with your question.
-Control   Review each proposed click or keystroke before it runs.
+Commands share screenshots of the main display with Ark. Move private
+material off the main display first. Grant Screen Recording for screenshots,
+Accessibility for desktop input and Microphone for voice in macOS.
 
-Screen and Control send screenshots to Ark. Move private information off
-the main display first. Control may capture a new image after each action.
-Grant Screen Recording for screenshots and Accessibility for desktop input.
+Common navigation and scrolling can run automatically. Check the target
+before approving sensitive actions such as sending, paying, deleting,
+typing or clicking unfamiliar controls.
 
-To use voice, click the microphone and confirm the first prompt of the
-session. Audio streams to Doubao until stopped. Press Esc to stop voice
-or cancel a task. Reading replies aloud is optional and uses Doubao.
+STOP OR QUIT
+
+Stop or Esc during a task stops voice and control. VocDive stays open.
+Click Quit in the panel, collapsed strip or Settings to exit. You can
+also choose Quit VocDive in the menu bar or press Command-Q when focused.
+To show the panel again, click the Dock icon, choose Show VocDive in the
+menu bar or press Control-Option-Space.
 
 Built on OpenSkydive. The app includes its MIT license and attribution.
 https://github.com/hengne/VocDive

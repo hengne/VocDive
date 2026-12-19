@@ -9,7 +9,7 @@ const profile = mkdtempSync(path.join(tmpdir(), "vocdive-dmg-test-"));
 const testId = randomUUID();
 const binary = path.resolve(process.argv[2] || "dist/mac-arm64/VocDive.app");
 try {
-  for (const phase of ["save", "restart"]) {
+  for (const phase of ["save", "quit", "shortcut", "restart"]) {
     execFileSync(
       require("electron"),
       [

@@ -34,7 +34,7 @@
             id="prompt"
             maxlength="8000"
             dir="auto"
-            placeholder="Ask VocDive…"
+            placeholder="Describe a task…"
             autocomplete="off"
             aria-label="Command"
           />
@@ -70,7 +70,7 @@
             </span>
           </div>
         </div>
-        <button id="mode" type="button" title="Change mode">Chat</button>
+
         <button type="button" id="gear" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24">
             <path d="M4 7h7m4 0h5M4 17h3m4 0h9" />
@@ -103,10 +103,17 @@
             <path d="M12 20V4m-7 7 7-7 7 7" /></svg
           ><span class="waves"><i></i><i></i><i></i><i></i><i></i></span>
         </button>
+        <button
+          type="button"
+          id="quit"
+          title="Quit VocDive (⌘Q)"
+          aria-label="Quit VocDive"
+        >
+          Quit
+        </button>
       </form>
       <section id="response" hidden>
         <div id="transcript">
-          <div id="feed" role="log" aria-live="polite"></div>
           <div id="notice" role="status" aria-live="polite" hidden></div>
           <div id="feedback" hidden>
             <span id="feedbackText"></span>
@@ -125,7 +132,10 @@
             <strong>VocDive Settings</strong
             ><small>Volcengine Ark Agent Plan</small>
           </div>
-          <button id="back" type="button" aria-label="Back">×</button>
+          <button id="quitSettings" type="button" title="Quit VocDive (⌘Q)">
+            Quit
+          </button>
+          <button id="back" type="button" aria-label="Back">Back</button>
         </header>
         <section id="keyPanel">
           <div class="keyHeading">
@@ -151,35 +161,18 @@
           <small id="keyNote" role="status"></small>
         </section>
         <div id="generalSettings">
-          <fieldset id="modes">
-            <legend>Choose a mode</legend>
-            <label
-              ><input type="radio" name="mode" value="chat" checked /><span
-                >Chat<small
-                  >Send text or voice transcripts without screenshots.</small
-                ></span
-              ></label
+          <section class="controlNote">
+            <b>Computer control</b>
+            <small
+              >Commands share your main display with Ark. Routine navigation
+              runs automatically. Review sensitive or unfamiliar actions before
+              they run.</small
             >
-            <label
-              ><input type="radio" name="mode" value="see" /><span
-                >Screen<small
-                  >Ask about your main display without taking actions.</small
-                ></span
-              ></label
-            >
-            <label
-              ><input type="radio" name="mode" value="act" /><span
-                >Control<small
-                  >Share screenshots and review each click or keystroke.</small
-                ></span
-              ></label
-            >
-          </fieldset>
+          </section>
           <label class="modelLine"
             >Model<select id="planModel">
               <option value="deepseek">DeepSeek V4.1 Flash 1214</option>
               <option value="doubao">Doubao Seed Evolving</option>
-              <option value="auto">Ark Auto (Chat and Screen)</option>
             </select></label
           >
           <label class="read"
@@ -187,8 +180,10 @@
             Doubao</label
           >
           <small class="hint"
-            >Esc stops voice input. Switching modes clears the chat.</small
+            >Click the mic to stream audio to Doubao. Esc stops voice and
+            control. Your words stay off the panel.</small
           >
+          <div class="rightsLabel">Mac permissions</div>
           <div id="rights">
             <button type="button" id="mic">Microphone</button
             ><button type="button" id="screen">Screen Recording</button

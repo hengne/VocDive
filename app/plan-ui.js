@@ -1,5 +1,5 @@
 let prefs;
-const labels = { chat: "Chat", see: "Screen", act: "Control" };
+
 function silence() {
   const old = playback;
   playback = null;
@@ -20,29 +20,23 @@ async function playVoice(bytes) {
   src.buffer = buffer;
   src.connect(ctx.destination);
   src.onended = () => {
-    if (ctx === playback) silence();
+    if (ctx === playback) {
+      silence();
+      sky.send("speechEnded");
+    }
   };
   src.start();
   refresh();
   await ctx.resume();
 }
 function displayModel() {
-  $("mode").textContent = labels[prefs.mode];
-  $("mode").dataset.kind = prefs.mode;
   $("activeModel").textContent = {
     deepseek: "DeepSeek",
     doubao: "Doubao Seed",
-    auto: "Ark Auto",
   }[prefs.modelId];
   $("identity").hidden = false;
   input.readOnly = !prefs.onboarded;
-  input.placeholder = !prefs.onboarded
-    ? "Set up API key…"
-    : {
-        chat: "Ask VocDive…",
-        see: "Ask about this…",
-        act: "Describe a task…",
-      }[prefs.mode];
+  input.placeholder = prefs.onboarded ? "Describe a task…" : "Set up API key…";
   refresh();
 }
 function updateRights(rights) {
@@ -56,22 +50,6 @@ function updateRights(rights) {
     $(id).disabled = ok;
   }
 }
-function restrictModel() {
-  const act = $("settings").elements.mode.value === "act";
-  const select = $("planModel");
-  select.querySelector('[value="auto"]').disabled = act;
-  if (act && select.value === "auto") select.value = "deepseek";
-}
-$("modes").onchange = () => {
-  const mode = $("settings").elements.mode.value;
-  $("planModel").value =
-    mode === prefs.mode
-      ? prefs.modelId
-      : mode === "see"
-        ? "doubao"
-        : "deepseek";
-  restrictModel();
-};
 let savingKey = false;
 function keyNote(text, error = false) {
   $("keyNote").textContent = text;
@@ -150,9 +128,9 @@ async function openSettings() {
   expandIfCollapsed();
   if (voice || busy || playback || speaking) sky.send("stop");
   prefs = await sky.invoke("settings");
-  $("settings").elements.mode.value = prefs.mode;
+
   $("planModel").value = prefs.modelId;
-  restrictModel();
+
   $("speak").checked = prefs.speaker;
   $("shortcutLabel").textContent = "Show panel · " + prefs.shortcut;
   $("settingsNote").textContent =
@@ -166,7 +144,7 @@ async function openSettings() {
   $("response").hidden = true;
   resizeBar();
 }
-$("gear").onclick = $("mode").onclick = () => openSettings().catch(fail);
+$("gear").onclick = () => openSettings().catch(fail);
 $("back").onclick = () => {
   $("arkKey").value = "";
   $("settings").hidden = true;
@@ -181,7 +159,7 @@ $("settings").onsubmit = async (e) => {
   if (savingKey) return;
   if ($("arkKey").value && !(await updateKey("save"))) return;
   if (!prefs.onboarded) return;
-  const mode = $("settings").elements.mode.value;
+  const mode = "act";
   const speaker = $("speak").checked;
   const modelId = $("planModel").value;
   if (

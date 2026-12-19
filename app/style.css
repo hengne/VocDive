@@ -1142,3 +1142,66 @@ body.collapsed #command #go {
 #settings footer {
   position: static;
 }
+
+#command #quit,
+#quitSettings {
+  width: auto;
+  height: 29px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 5px 9px;
+  background: light-dark(#ffebea, #51252b);
+  color: light-dark(#a6252a, #ffaaa6);
+}
+#command #quit:hover,
+#quitSettings:hover {
+  color: white;
+  background: #ba3035;
+}
+#back {
+  font-size: 13px;
+}
+#dot[data-state="Ready"] {
+  background: #14a578;
+}
+#dot[data-state="Working"] {
+  background: #e29915;
+}
+#dot[data-state="Speaking"] {
+  background: #7856ec;
+}
+#dot[data-state="Listening"] {
+  background: #e04444;
+}
+body.collapsed #dot {
+  display: block;
+}
+body.collapsed #command {
+  justify-content: space-between;
+}
+body.collapsed #command #stop:not([hidden]) {
+  display: grid !important;
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+}
+#command:has(#stop:not([hidden])) #opacity {
+  display: none;
+}
+.controlNote {
+  padding: 8px 10px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.controlNote small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.rightsLabel {
+  margin: 12px 9px 0;
+  font-weight: 600;
+  font-size: 13px;
+}

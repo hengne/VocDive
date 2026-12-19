@@ -24,13 +24,7 @@ const { execFile, execFileSync } = require("node:child_process");
 const plist = require("plist");
 const { promisify } = require("node:util");
 const { setTimeout: delay } = require("node:timers/promises");
-const {
-  LocalCommands,
-  folders,
-  programs,
-
-  validate,
-} = require("./commands");
+const { LocalCommands, folders, programs, validate } = require("./commands");
 const { DeepSeek } = require("./deepseek");
 const plan = require("./plan");
 const { ArkConfig } = require("./ark-config");
@@ -57,20 +51,27 @@ const { translate } = require("./i18n");
 const locale = "en";
 const tr = (text, values) => translate(locale, text, values);
 let visibility;
-let mode = "chat",
-  modelId = "deepseek",
-  speaker = false,
+const mode = "act";
+let modelId = "deepseek",
+  speaker = true,
   synthesis;
 
 function quiet() {
   synthesis?.abort();
   synthesis = null;
+  speaking = false;
+  if (!voice && !busy) globalShortcut.unregister("Escape");
+  updateIndicator();
   ui("quiet");
 }
 async function readAnswer(message) {
   quiet();
-  if (!speaker || !message || message === "Action cancelled") return;
+  if (!message || message === "Action cancelled") return;
+  if (!speaker) return;
   const token = (synthesis = new AbortController());
+  speaking = true;
+  updateIndicator();
+  watchEscape();
   ui("speaking");
   try {
     const pcm = await plan.speak(message, live.key, token.signal);
@@ -105,14 +106,30 @@ let bar,
 let config = {},
   configPath,
   shortcut;
-const ui = (name, data) =>
-  bar && !bar.isDestroyed() && bar.webContents.send("ui", name, data);
+let speaking = false;
+function updateIndicator() {
+  if (!tray || tray.isDestroyed()) return;
+  const state = speaking
+    ? "Speaking"
+    : busy
+      ? "Working"
+      : voice
+        ? "Listening"
+        : "Ready";
+  const title = "VocDive" + (state === "Ready" ? "" : " · " + state);
+  tray.setToolTip(title);
+  if (mac) tray.setTitle(title);
+}
+const ui = (name, data) => {
+  if (name === "busy") updateIndicator();
+  if (bar && !bar.isDestroyed()) bar.webContents.send("ui", name, data);
+};
 const status = (text) => ui("status", text);
 const primary = () => screen.getPrimaryDisplay();
 
 const guard = new Guard({
   trusted: false,
-  reviewAll: true,
+  reviewAll: false,
   access: platformAccess(),
   bounds: () => {
     if (
@@ -145,15 +162,78 @@ function settings() {
     onboarded: credentials.hasKey(),
   };
 }
+let quitting = false;
+function quitVocDive() {
+  if (quitting) return;
+  quitting = true;
+  stop();
+  app.quit();
+}
+function openPreferences() {
+  show();
+  ui("open-settings");
+}
+function controlsMenu() {
+  return [
+    { label: "Show VocDive", click: show },
+    { label: "Settings…", click: openPreferences },
+    { label: "Stop and mute microphone", click: () => stop() },
+    {
+      label: "Hide and stop",
+      click: () => {
+        stop();
+        bar.hide();
+      },
+    },
+  ];
+}
 function buildTrayMenu() {
   return Menu.buildFromTemplate([
-    { label: "About VocDive", click: () => app.showAboutPanel() },
-    { label: "Show VocDive", click: show },
-    { label: "Stop and mute microphone", click: () => stop() },
+    ...controlsMenu(),
     { type: "separator" },
-    { label: "Quit VocDive", click: () => app.quit() },
+    { label: "Quit VocDive", click: quitVocDive },
   ]);
 }
+function installMenus() {
+  if (!mac) return;
+  app.setActivationPolicy("regular");
+  app.dock?.show();
+  app.dock?.setMenu(Menu.buildFromTemplate(controlsMenu()));
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: "VocDive",
+        submenu: [
+          { label: "About VocDive", click: () => app.showAboutPanel() },
+          { type: "separator" },
+          ...controlsMenu(),
+          { type: "separator" },
+          {
+            label: "Quit VocDive",
+            accelerator: "Command+Q",
+            click: quitVocDive,
+          },
+        ],
+      },
+      { role: "editMenu" },
+    ]),
+  );
+}
+ipcMain.on("quit", (event) => {
+  if (
+    bar &&
+    !bar.isDestroyed() &&
+    event.sender === bar.webContents &&
+    event.senderFrame === bar.webContents.mainFrame
+  )
+    quitVocDive();
+});
+ipcMain.on("speechEnded", (event) => {
+  if (event.sender !== bar?.webContents) return;
+  speaking = false;
+  if (!voice && !busy) globalShortcut.unregister("Escape");
+  updateIndicator();
+});
 ipcMain.handle("settings", settings);
 ipcMain.handle("arkKey", async (event, action, value) => {
   if (
@@ -193,15 +273,16 @@ ipcMain.handle("arkKey", async (event, action, value) => {
 ipcMain.handle("options", (event, opts) => {
   if (
     event.sender !== bar.webContents ||
-    !Object.hasOwn(plan.modes, opts?.mode) ||
+    opts?.mode !== mode ||
     typeof opts.speaker !== "boolean"
   )
     throw Error("Invalid settings.");
   plan.selectModel(opts.mode, opts.modelId);
   stop();
-  mode = opts.mode;
+
   modelId = opts.modelId;
   speaker = opts.speaker;
+  savePreferences();
   return settings();
 });
 const openMicrophone = () =>
@@ -249,7 +330,7 @@ function position(height) {
 function placeCollapsed(height) {
   const b = bar.getBounds();
   const area = screen.getDisplayMatching(b).workArea;
-  const width = 156;
+  const width = 218;
   const h = Math.max(44, Math.ceil(height));
   bar.setBounds({
     x: area.x + area.width - width - 10,
@@ -283,7 +364,10 @@ function setBarOpacity(value) {
   try {
     bar.setOpacity(next);
   } catch {}
-  config = { ...config, barOpacity: next };
+  savePreferences();
+}
+function savePreferences() {
+  config = { modelId, speaker, barOpacity: barOpacityValue };
   try {
     fs.writeFileSync(configPath, JSON.stringify(config), { mode: 0o600 });
   } catch {}
@@ -291,6 +375,7 @@ function setBarOpacity(value) {
 function show() {
   if (!bar || bar.isDestroyed()) return;
   if (visibility) visibility.parked = false;
+  if (collapsed) setCollapsed(false);
   if (!bar.isFocused()) previous = driver.active?.();
   bar.show();
   bar.focus();
@@ -324,7 +409,7 @@ function watchEscape() {
         escapeTimer = setTimeout(() => {
           if (!busy && !voice) globalShortcut.unregister("Escape");
         }, 1050);
-        status("Paused · Esc again to close");
+        status("Paused · Esc again to hide");
       }
       escapeTime = now;
     });
@@ -350,13 +435,10 @@ function stop(message = "") {
   live = null;
   voice = busy = false;
   visibility?.restore();
-  tray?.setToolTip("VocDive");
+  updateIndicator();
   globalShortcut.unregister("Escape");
   ui("reset");
   status(message);
-}
-function listeningTip() {
-  return "VocDive · Listening · " + plan.modes[mode];
 }
 function finish(message) {
   const unverified = guard.unverified;
@@ -366,16 +448,13 @@ function finish(message) {
   }
   guard.reset();
   visibility?.restore();
-  tray?.setToolTip(voice ? listeningTip() : "VocDive");
   disarm();
   busy = false;
-  ui("reply", message);
-  ui("replyDone", message);
-  status(message);
+  status(message === "Action cancelled" ? message : "");
   ui("busy", false);
   readAnswer(message);
   if (!voice) {
-    globalShortcut.unregister("Escape");
+    if (!speaking) globalShortcut.unregister("Escape");
     ui("release");
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
@@ -462,9 +541,9 @@ let collapsed = false;
 let expandedBounds = null;
 let positioned = false;
 let barOpacityValue = 1;
-function notifyStuck(reason, step) {
+function notifyStuck(reason) {
   stuckShown = true;
-  ui("stuck", { reason, step: step ? stepLabel(step) : "" });
+  ui("stuck", { reason });
 }
 function clearStuck() {
   stuckCount = 0;
@@ -628,47 +707,6 @@ async function openProgram(name) {
   }
   throw Error("Unsupported app");
 }
-function stepLabel(step) {
-  const clip = (text, max = 48) => {
-    const value = String(text ?? "")
-      .replace(/\s+/g, " ")
-      .trim();
-    return value.length > max ? value.slice(0, max - 1) + "…" : value;
-  };
-  switch (step.action) {
-    case "click":
-      return step.ref != null
-        ? tr("Click control #{ref}", { ref: step.ref })
-        : tr("Click");
-    case "double_click":
-      return tr("Double-click");
-    case "right_click":
-      return tr("Right-click");
-    case "type":
-      return tr("Type “{text}”", { text: clip(step.text) });
-    case "press":
-      return tr("Press {keys}", { keys: clip(step.text, 24) });
-    case "open":
-      return tr("Open {name}", { name: clip(step.text, 32) });
-    case "quit":
-      return tr("Quit {name}", { name: clip(step.text, 32) });
-    case "scroll":
-      return tr("Scroll");
-    case "wait":
-      return tr("Wait");
-    case "record":
-      return tr("Record screen");
-    case "copy_region":
-      return tr("Copy screenshot");
-    case "label":
-      return tr("Label");
-    case "box":
-    case "line":
-      return tr("Highlight");
-    default:
-      return step.action;
-  }
-}
 let executing;
 async function act(steps, localOnly = false) {
   validate(steps);
@@ -719,8 +757,7 @@ async function execute(steps, localOnly) {
     let observed;
     if (!["label", "line", "box", "open", "quit", "record"].includes(a))
       observed = await check();
-    status(a.replaceAll("_", " ") + "…");
-    if (!["move", "box", "line"].includes(a)) ui("action", stepLabel(s));
+
     // Approval may move the pointer. Preserve the original destination for
     // model clicks that omitted a position. Explicit built-in commands keep
     // their existing behavior, including the local scroll shortcut.
@@ -924,9 +961,7 @@ async function connect(token) {
     heard: (text) => {
       lastCommand = text;
       clearStuck();
-      ui("heard", text);
     },
-    reply: (text) => ui("reply", text),
     observe: (frame) => guard.observe(frame, false),
     act: (steps) => {
       if (mode !== "act" || client !== live) throw Error("Cancelled");
@@ -936,14 +971,14 @@ async function connect(token) {
     error: (message) => {
       if (live === client) stop(message);
     },
-    status: (text) => {
+    status: () => {
       busy = true;
       ui("busy", true);
       watchEscape();
-      status(text);
+      status("");
     },
     frame: async () => {
-      if (mode === "chat" || client !== live || reviewing()) return "";
+      if (client !== live || reviewing()) return "";
       const token = epoch;
       const frame = guard.takeFrame() || (await media("frame"));
       return token === epoch && !reviewing() ? frame : "";
@@ -1002,7 +1037,7 @@ ipcMain.on("retry", async () => {
     ui("busy", true);
     watchEscape();
     status(tr("Looking…"));
-    ui("heard", lastCommand);
+
     await client.ask(lastCommand);
   } catch (e) {
     if (client.fail) client.fail(e.message);
@@ -1016,8 +1051,7 @@ ipcMain.on("hide", () => {
 ipcMain.on("audio", (_, bytes) => {
   if (voice && !reviewing()) live?.audio(bytes);
 });
-let micConfirmed = false,
-  confirmingMic = false;
+let confirmingMic = false;
 ipcMain.handle("voice", async (event, automatic = false) => {
   if (
     event.sender !== bar.webContents ||
@@ -1032,34 +1066,18 @@ ipcMain.handle("voice", async (event, automatic = false) => {
   )
     return;
   const requested = epoch;
-  if (!micConfirmed) {
-    confirmingMic = true;
-    try {
-      const result = await dialog.showMessageBox(bar, {
-        type: "question",
-        buttons: ["Cancel", "Start listening"],
-        defaultId: 0,
-        cancelId: 0,
-        message: "Start Doubao voice recognition?",
-        detail:
-          "Voice streams to Volcengine Ark until you press Esc. Screen and Control modes also send screenshots of your main display. This prompt appears once per session.",
-      });
-      if (result.response !== 1 || requested !== epoch) return;
-      micConfirmed = true;
-    } finally {
-      confirmingMic = false;
-    }
+  confirmingMic = true;
+  try {
+    if (mac) await requestMicrophone(systemPreferences, openMicrophone);
+  } finally {
+    confirmingMic = false;
   }
-  if (mac)
-    await requestMicrophone(
-      systemPreferences,
-      automatic ? null : openMicrophone,
-    );
   if (requested !== epoch || busy || voice) return;
   quiet();
   const client = await connect(requested);
   if (!client || requested !== epoch) return;
   watchEscape();
+  busy = true;
   ui("busy", true);
   status("Connecting to Doubao…");
   try {
@@ -1072,8 +1090,9 @@ ipcMain.handle("voice", async (event, automatic = false) => {
   await release();
   if (requested !== epoch) return;
   voice = true;
+  busy = false;
   ui("busy", false);
-  tray.setToolTip(listeningTip());
+  updateIndicator();
   watchEscape();
   status(tr("Listening…"));
   return { capture: false, rate: client.rate || 24000 };
@@ -1098,7 +1117,7 @@ ipcMain.on("command", async (event, input) => {
   busy = true;
   ui("busy", true);
   watchEscape();
-  ui("heard", input);
+
   try {
     await release();
     if (token !== epoch) return;
@@ -1174,28 +1193,30 @@ else
     });
     credentials = new ArkConfig(app.getPath("userData"), safeStorage);
     configPath = path.join(app.getPath("userData"), "preferences.json");
-    config = { provider: "deepseek", language: "en", onboarded: true };
+    try {
+      const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
+      if (typeof saved.speaker === "boolean") speaker = saved.speaker;
+      if (["deepseek", "doubao"].includes(saved.modelId))
+        modelId = saved.modelId;
+      if (Number.isFinite(saved.barOpacity))
+        config.barOpacity = saved.barOpacity;
+    } catch {
+      // First run or unreadable preferences. The encrypted key is separate.
+    }
     session.defaultSession.setPermissionRequestHandler(
       (wc, permission, callback, details) => {
         callback(
           wc === bar?.webContents &&
             (permission === "display-capture"
-              ? mode !== "chat"
+              ? busy
               : permission === "media" &&
-                (details.mediaTypes?.includes("video")
-                  ? mode !== "chat" && busy
-                  : voice)),
+                (details.mediaTypes?.includes("video") ? busy : voice)),
         );
       },
     );
     session.defaultSession.setDisplayMediaRequestHandler(
       async (req, callback) => {
-        if (
-          mode === "chat" ||
-          !live ||
-          !busy ||
-          req.frame !== bar.webContents.mainFrame
-        )
+        if (!live || !busy || req.frame !== bar.webContents.mainFrame)
           return callback({});
         try {
           const sources = await desktopCapturer.getSources({
@@ -1242,9 +1263,10 @@ else
         .createFromPath(path.join(__dirname, "../assets/tray.png"))
         .resize({ width: 18, height: 18 }),
     );
-    tray.setToolTip("VocDive");
+    installMenus();
+    updateIndicator();
     tray.setContextMenu(buildTrayMenu());
-    tray.on("click", show);
+    if (!mac) tray.on("click", show);
     bar.webContents.on("render-process-gone", () => app.quit());
     app.on("activate", show);
     app.on("second-instance", (_, argv) => {
@@ -1263,6 +1285,19 @@ else
       }
       position(bar.getBounds().height);
     });
+    bar.webContents.on("before-input-event", (event, key) => {
+      if (
+        key.type === "keyDown" &&
+        key.meta &&
+        key.key.toLowerCase() === "q" &&
+        !key.shift &&
+        !key.alt &&
+        !key.control
+      ) {
+        event.preventDefault();
+        quitVocDive();
+      }
+    });
     bar.once("ready-to-show", show);
     bar.on("closed", () => {
       cleanup();
@@ -1272,4 +1307,5 @@ else
 app.on("will-quit", () => {
   cleanup();
   globalShortcut.unregisterAll();
+  if (tray && !tray.isDestroyed()) tray.destroy();
 });

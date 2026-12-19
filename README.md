@@ -1,12 +1,12 @@
 # VocDive
 
-A floating macOS assistant for Volcengine Ark Agent Plan. Ask a question, share a screenshot of your main display, or review proposed desktop actions one at a time.
+Control your Mac with voice or text through Volcengine Ark Agent Plan. A floating panel and menu bar indicator show when VocDive is running.
 
 **VocDive by Hengne Li** · [lihengne@gmail.com](mailto:lihengne@gmail.com)
 
 ## Download
 
-[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.1/VocDive-0.1.1-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.1)
+[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.2/VocDive-0.1.2-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.2)
 
 Use an Apple silicon Mac running macOS 13 or later. Sign in to a GitHub account with repository access. Open the disk image, drag VocDive to Applications, and eject the disk image. This build has an ad hoc signature and has not been notarized by Apple. macOS may block first launch.
 
@@ -14,7 +14,7 @@ Use an Apple silicon Mac running macOS 13 or later. Sign in to a GitHub account 
 
 1. Open VocDive. Settings appears automatically the first time.
 2. Paste your own **Ark Agent Plan API key** into the masked field and select **Save key**.
-3. Select **Apply** and ask a question. Saving the key is local. Ark first checks it when you use the service.
+3. Select **Apply** and give a task. Saving the key is local. Ark first checks it when you use the service.
 
 Use the gear button to open Settings later. **Replace** changes the key, and **Remove** deletes the local copy after confirmation. Removing it leaves the key active in your Ark account. Model calls and optional voice features use the same saved key.
 
@@ -24,17 +24,17 @@ VocDive uses [Electron safeStorage](https://www.electronjs.org/docs/latest/api/s
 
 ## Using VocDive
 
-Press **Control–Option–Space** or choose **Show VocDive** in the menu bar. Use Settings to switch modes. Press **Esc** to stop voice input or cancel a task.
+VocDive starts in computer control with the microphone off. Click the microphone to stream audio to Doubao until you stop it. You can also type a task. Each task sends instructions and screenshots of your main display to Ark. Move private material off that display first. Settings offers DeepSeek V4.1 Flash 1214 and Doubao Seed Evolving for control.
 
-| Mode | What VocDive sends to Ark | Default model |
-| --- | --- | --- |
-| Chat | Your text or voice transcript | DeepSeek V4.1 Flash 1214 |
-| Screen | Your question and a screenshot of the main display | Doubao Seed Evolving |
-| Control | Your instruction, screenshots and action results | DeepSeek V4.1 Flash 1214 |
+The panel shows status and action prompts. Spoken requests and answers stay off the panel, even when muted. Doubao reads brief results aloud by default. A short conversation history stays in memory during the session. The app does not save a transcript file. An approval card may show proposed text before typing.
 
-Chat and Screen also offer Ark Auto. Control supports Doubao and DeepSeek. Review the target and proposed action before approving a click or keyboard input. Move sensitive material off the main display before using Screen or Control.
+Routine navigation, scrolling, pointer movement and opening common apps can run automatically. Sending, paying, deleting, typing and unfamiliar targets require review. Check the action and target before approving. Use the permissions buttons in Settings for Microphone, Screen Recording and Accessibility.
 
-Doubao handles voice transcription and optional spoken replies. Clicking the microphone starts voice input after confirmation on first use each session. Microphone audio streams to Doubao until you stop it. The app starts in Chat with the microphone off.
+## Stop or quit
+
+- **Stop** or **Esc** during a task ends voice input and cancels the task. The app stays open.
+- Click **Quit** on the panel, on the collapsed strip or in Settings to exit completely. **Command–Q** works when VocDive has focus.
+- The **VocDive** menu bar item has **Show VocDive**, **Stop and mute microphone**, **Hide and stop** and **Quit VocDive**. You can also use the Dock icon or **Control–Option–Space** to bring the panel back.
 
 ## Development
 

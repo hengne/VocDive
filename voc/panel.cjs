@@ -25,8 +25,7 @@ app.on("quit", () => {
   }
 });
 let failures = [],
-  reads = 0,
-  actions = 0;
+  reads = 0;
 const driver = require("../app/native");
 const { DeepSeek } = require("../app/deepseek");
 const { Guard } = require("../app/controls/guard");
@@ -122,52 +121,9 @@ async function test() {
 
   console.log("bar", await js("document.body.innerText.slice(0,140)"));
   await save("bar");
-  assert.equal(await js("prefs.mode"), "chat");
-  await js('$("command").requestSubmit();$("go").click()');
-  await sleep(300);
+  assert.equal(await js("prefs.mode"), "act");
   assert.equal(await js("busy || voice"), false);
-  assert.deepEqual(failures, []);
-  const options = async (m) => {
-    await js('$("mode").click()');
-    await wait(() => js('!$("settings").hidden'));
-    if (m === "see") await save("settings");
-    await js(
-      '$("settings").elements.mode.value="' +
-        m +
-        '";$("modes").dispatchEvent(new Event("change"));$("save").click()',
-    );
-    await wait(() => js('$("settings").hidden && prefs.mode==="' + m + '"'));
-    assert.equal(
-      await js("prefs.modelId"),
-      m === "see" ? "doubao" : "deepseek",
-    );
-    await sleep(280);
-  };
-  const ask = async (text) => {
-    await js(
-      '$("prompt").value=' +
-        JSON.stringify(text) +
-        ';$("command").requestSubmit()',
-    );
-  };
-  const reply = async (str) => {
-    await wait(() =>
-      js('!busy && $("feed").innerText.includes(' + JSON.stringify(str) + ")"),
-    );
-    console.log("result", await js('$("feed").innerText.slice(0,150)'));
-  };
-  await ask("请只回答 18 加 25 的结果");
-  await reply("43");
-  assert.equal(reads, 0);
-  assert.equal(await js("window.fixtureReads"), 0);
-  await options("see");
-  await ask("请读出蓝色按钮编号，不要点击。");
-  await reply("B-713");
-  assert.equal(reads, 1);
-  assert.equal(await js("window.fixtureReads"), 1);
-  await save("answer");
-  await options("act");
-  await ask("模拟点击");
+  await js('$("prompt").value="模拟点击";$("command").requestSubmit()');
   const review = await wait(() => windowBy("review"));
   await sleep(700);
   fs.writeFileSync(
@@ -185,18 +141,22 @@ async function test() {
       clickCount: 1,
     });
 
-  await reply("Action cancelled");
+  await wait(() =>
+    js('!busy && $("notice").innerText.includes("Action cancelled")'),
+  );
+  assert.equal(await js("window.fixtureReads"), 1);
   assert(review.isDestroyed());
-  assert.equal(reads, 2);
+  assert.equal(reads, 1);
   assert.deepEqual(failures, []);
   console.log(
-    "PASS. Chat read no screen, fixture vision, preview cancelled. No real device input.",
+    "PASS. Synthetic screen, preview cancelled. No real device input.",
   );
 }
-// This optional live developer test uses the developer credential only in its isolated process.
+// Use an isolated profile with a synthetic key.
 const { ArkConfig } = require("../app/ark-config");
 ArkConfig.prototype.hasKey = () => true;
-ArkConfig.prototype.read = async () => require("./test-key.cjs")();
+ArkConfig.prototype.read = async () => "offline";
+global.fetch = deny;
 require("../app/main");
 test()
   .then(() => app.quit())

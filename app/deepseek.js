@@ -1,7 +1,4 @@
-// DeepSeek (V4.1 Flash) screen-understanding client.
-// Voice still runs on Doubao streaming ASR; only recognized text and screen
-// frames go to DeepSeek. Replies stream into the floating HUD like Gemini.
-// DeepSeek thinking tokens arrive as `reasoning_content` and are never shown.
+// Ark computer control with Doubao streaming ASR. Keep transcripts in session memory.
 const { tool, validate } = require("./commands");
 const { readMessage } = require("./chat-stream");
 const plan = require("./plan");
@@ -60,7 +57,7 @@ class DeepSeek {
       this.asr = new DoubaoAsr({
         key: callbacks.asrKey,
         hotwords: callbacks.hotwords,
-        onInterim: (text) => this.heard?.(text),
+        onInterim: () => {},
         onFinal: (text) => this.spokenText(text),
         onError: (message) => this.fail(message),
       });

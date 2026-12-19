@@ -18,7 +18,7 @@ const [tmp, phase, second] = process.argv.slice(3);
 assert(
   tmp &&
     path.basename(tmp).startsWith("vocdive-dmg-test-") &&
-    ["save", "restart"].includes(phase) &&
+    ["save", "quit", "shortcut", "restart"].includes(phase) &&
     second,
   "Run node voc/check-package.cjs instead",
 );
@@ -65,7 +65,7 @@ async function check() {
       (await win.webContents.capturePage()).toPNG(),
     );
   };
-  assert.equal(await js("prefs.mode"), "chat");
+  assert.equal(await js("prefs.mode"), "act");
   assert.equal(await js("document.documentElement.lang"), "en");
   const waitFor = async (condition) => {
     for (let i = 0; i < 160; i++) {
@@ -88,6 +88,15 @@ async function check() {
     await waitFor("!savingKey");
     assert.equal(await js('$("arkKey").value'), "");
   };
+  async function testQuit(action) {
+    assert.deepEqual(failures, []);
+    app.once("before-quit", () =>
+      console.log("PASS. Quit requested via " + phase),
+    );
+    action();
+    await sleep(2400);
+    throw Error("Application did not quit");
+  }
   if (phase === "save") {
     await waitFor('!$("settings").hidden');
     await snapshot("release-setup");
@@ -107,7 +116,7 @@ async function check() {
     console.log(
       "PASS. Saved and replaced the test key. Restarting in the same isolated profile.",
     );
-    return;
+    return testQuit(() => js('$("quitSettings").click()'));
   }
   assert.equal(await js("prefs.onboarded"), true);
   assert.equal(await vault.read(), second);
@@ -115,52 +124,117 @@ async function check() {
 
   await waitFor('$("settings").hidden');
   await snapshot("release-bar");
-  let authenticated = false;
+  assert.equal(await js('!!$("feed") || !!$("modes") || voice || busy'), false);
+  assert(await js('$("quit").offsetWidth > 0'));
+  if (phase === "shortcut")
+    return testQuit(() =>
+      win.webContents.sendInputEvent({
+        type: "keyDown",
+        keyCode: "q",
+        modifiers: ["meta"],
+      }),
+    );
+  await js('$("collapse").click()');
+  await snapshot("release-mini");
+  assert(
+    await js(
+      'document.body.classList.contains("collapsed") && $("quit").getBoundingClientRect().right<=innerWidth && $("quit").offsetWidth>0 && $("dot").offsetWidth>0',
+    ),
+  );
+
+  const { DeepSeek } = require(path.join(root, "app/deepseek.js"));
+  const plan = require(path.join(root, "app/plan.js"));
+  const capture = DeepSeek.prototype.capture;
+  let client,
+    requests = 0,
+    replies = 0;
+  DeepSeek.prototype.capture = async function (turn) {
+    client = this;
+    this.frame = async () =>
+      "data:image/jpeg;base64," +
+      fs.readFileSync(path.join(__dirname, "fixture.jpg")).toString("base64");
+    return capture.call(this, turn);
+  };
+  if (phase === "quit") {
+    global.fetch = async (_, opts) =>
+      new Promise((_, reject) =>
+        opts.signal.addEventListener("abort", () => reject(Error("Cancelled"))),
+      );
+    await js(
+      '$("prompt").value="Test quit during work";$("command").requestSubmit()',
+    );
+    await waitFor('busy && !$("stop").hidden');
+    await snapshot("release-working");
+    assert(
+      await js(
+        '$("quit").getBoundingClientRect().right<=innerWidth && $("stop").offsetWidth>0 && $("quit").offsetWidth>0',
+      ),
+    );
+    return testQuit(() => js('$("quit").click()'));
+  }
+  await js('$("collapse").click()');
   global.fetch = async (url, opts) => {
-    assert.equal(url, require(path.join(root, "app/plan.js")).CHAT);
-    authenticated = opts.headers.Authorization === "Bearer " + second;
+    assert.equal(url, plan.CHAT);
+    assert.equal(opts.headers.Authorization, "Bearer " + second);
+    const body = JSON.parse(opts.body);
+    assert(
+      body.tools.length &&
+        body.messages.at(-1).content.some((p) => p.type === "image_url"),
+    );
+    requests++;
+    if (requests === 3) await sleep(350);
     return Response.json({
-      choices: [
-        { message: { role: "assistant", content: "Offline test passed" } },
-      ],
+      choices: [{ message: { role: "assistant", content: "Offline answer" } }],
     });
   };
+  plan.speak = async (text, key) => {
+    assert.equal(key, second);
+    assert.equal(text, "Offline answer");
+    replies++;
+    return Buffer.alloc(3200);
+  };
+  await js(
+    'window.said=0;playVoice=async()=>{window.said++;silence();sky.send("speechEnded")};void 0',
+  );
   await js('$("prompt").value="Offline request";$("command").requestSubmit()');
-  await waitFor('!busy && $("feed").innerText.includes("Offline test passed")');
-  assert(authenticated);
-  global.fetch = deny;
-  await js('$("command").requestSubmit(); $("gear").click()');
+  await waitFor("!busy && window.said===1");
+  client.spokenText("Private voice input");
+  await waitFor("!busy && window.said===2");
+  assert.equal(requests, 2);
+  assert.equal(replies, 2);
+  assert.doesNotMatch(
+    await js("document.body.innerText"),
+    /Private voice|Offline/,
+  );
+  await js('$("gear").click()');
+  await waitFor('!$("settings").hidden');
   await snapshot("release-settings");
-  assert.equal(await js('$("settings").hidden'), false);
-  assert.equal(
-    await js('$("settings").scrollWidth > $("settings").clientWidth'),
-    false,
+  assert(await js('$("speak").checked && $("quitSettings").offsetWidth>0'));
+  assert(
+    await js(
+      '$("settings").scrollWidth <= $("settings").clientWidth && $("settings").scrollHeight <= $("settings").clientHeight+1',
+    ),
   );
   assert.equal(await js("voice || busy"), false);
-  assert(
-    await js('$("settings").scrollHeight <= $("settings").clientHeight+1'),
-    "Settings overflow",
+  await js(
+    '$("planModel").value="doubao";$("speak").checked=false;$("save").click()',
   );
-  for (const [id, label] of [
-    ["see", "Screen"],
-    ["act", "Control"],
-    ["chat", "Chat"],
-  ]) {
-    await js(
-      'document.querySelector("input[value=' +
-        id +
-        ']").click();$("save").click()',
-    );
-    await sleep(300);
-    assert.equal(await js('$("mode").textContent'), label);
-    await snapshot("release-" + id);
-    assert.equal(
-      await js('$("mode").scrollWidth <= $("mode").clientWidth'),
-      true,
-    );
-    await js('$("gear").click()');
-    await sleep(250);
-  }
+  await waitFor(
+    '$("settings").hidden && prefs.modelId==="doubao" && prefs.mode==="act"',
+  );
+  await sleep(250);
+  await js('$("prompt").value="Offline muted";$("command").requestSubmit()');
+  await waitFor("busy");
+  await waitFor("!busy");
+  assert.equal(requests, 3);
+  assert.equal(replies, 2);
+  assert.doesNotMatch(
+    await js("document.body.innerText"),
+    /Private voice|Offline/,
+  );
+  global.fetch = deny;
+  await js('$("gear").click()');
+  await waitFor('!$("settings").hidden');
   dialog.showMessageBox = async (_, options) => {
     assert.equal(options.buttons[1], "Remove key");
     return { response: 0 };
@@ -176,12 +250,12 @@ async function check() {
   dialog.showMessageBox = originalDialog;
   assert.deepEqual(failures, []);
   console.log(
-    "PASS. English UI, packaged author, encrypted key lifecycle, mode switching, no capture.",
+    "PASS. English UI, packaged author, encrypted key lifecycle, desktop control, hidden speech, model selection, no capture.",
   );
 }
 check()
   .then(() => app.quit())
   .catch((e) => {
-    console.error(e.message);
+    console.error(e.stack);
     app.exit(1);
   });
