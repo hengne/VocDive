@@ -42,6 +42,12 @@ const { permissions, requestMicrophone } = require("./permissions");
 const { compact, BarBounds } = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
 const { Guard, needsReview } = require("./controls/guard");
+const {
+  layout: desktopLayout,
+  pointFor,
+  contains,
+  dockSwitch,
+} = require("./controls/desktop");
 const { platformAccess } = require("./controls/platform");
 const {
   approve,
@@ -135,7 +141,26 @@ const ui = (name, data) => {
 const status = (text) => ui("status", text);
 const primary = () => screen.getPrimaryDisplay();
 
+const view = () =>
+  desktopLayout(
+    mac && config.allDisplays ? screen.getAllDisplays() : [primary()],
+  );
+let selectedDisplay = null,
+  geometry;
+ipcMain.handle("selectDisplay", (event, id) => {
+  if (
+    !mac ||
+    !busy ||
+    !live ||
+    event.sender !== bar?.webContents ||
+    event.senderFrame !== bar.webContents.mainFrame ||
+    !view().tiles.some((t) => t.id === id)
+  )
+    throw Error("Display unavailable.");
+  selectedDisplay = id;
+});
 const guard = new Guard({
+  pointerOnly: mac,
   trusted: false,
   reviewAll: false,
   access: platformAccess(),
@@ -146,7 +171,7 @@ const guard = new Guard({
     )
       return null;
     const display = primary();
-    if (mac) return display.bounds;
+    if (mac) return view().bounds;
     if (linux && display.scaleFactor !== 1) return null;
     return linux
       ? display.bounds
@@ -164,6 +189,7 @@ function settings() {
     mode,
     speaker,
     modelId,
+    allDisplays: config.allDisplays === true,
     model: plan.models[modelId],
     shortcut,
     permissions: permissionState(),
@@ -290,6 +316,8 @@ ipcMain.handle("options", (event, opts) => {
 
   modelId = opts.modelId;
   speaker = opts.speaker;
+  config.allDisplays = mac && opts.allDisplays === true;
+  geometry = JSON.stringify(view());
   savePreferences();
   return settings();
 });
@@ -414,7 +442,12 @@ function setBarOpacity(value) {
   savePreferences();
 }
 function savePreferences() {
-  config = { modelId, speaker, barOpacity: barOpacityValue };
+  config = {
+    modelId,
+    speaker,
+    allDisplays: config.allDisplays === true,
+    barOpacity: barOpacityValue,
+  };
   try {
     fs.writeFileSync(configPath, JSON.stringify(config), { mode: 0o600 });
   } catch {}
@@ -462,6 +495,7 @@ function watchEscape() {
     });
 }
 function cancel() {
+  selectedDisplay = null;
   quiet();
   guard.reset();
   disarm();
@@ -501,6 +535,7 @@ function finish(message) {
   status(message === "Action cancelled" ? message : "");
   ui("busy", false);
   readAnswer(message);
+  ui("releaseDisplays");
   if (!voice) {
     if (!speaking) globalShortcut.unregister("Escape");
     ui("release");
@@ -564,12 +599,17 @@ async function media(kind, arg) {
       if (error) reject(Error(error));
       else resolve(value);
     });
-    ui("media", { id, kind, arg });
+    ui("media", {
+      id,
+      kind,
+      arg,
+      desktop: mac && kind === "frame" ? view() : null,
+    });
   });
 }
 function mark(s) {
   if (!overlay || overlay.isDestroyed()) return;
-  if (!overlay.isVisible()) overlay.setBounds(primary().bounds);
+  if (!overlay.isVisible()) overlay.setBounds(view().bounds);
   overlay.showInactive();
   overlay.webContents.send("mark", s);
   clearTimeout(clearMarks);
@@ -684,6 +724,45 @@ async function settleLaunch(launch) {
   }
   return false;
 }
+function installedPath(target) {
+  if (path.isAbsolute(target)) return target;
+  for (const base of [
+    "/Applications",
+    "/System/Applications",
+    "/System/Library/CoreServices",
+  ]) {
+    const file = path.join(base, target + ".app");
+    if (fs.existsSync(file)) return file;
+  }
+  return "";
+}
+async function switchMac(target, signal) {
+  const dockPath = installedPath(target);
+  const bundleId = bundleIdOf(dockPath) || bundleIdForName(target);
+  const check = () => signal?.throwIfAborted();
+  check();
+  if (bundleId && (await frontAppId()) === bundleId) return { bundleId };
+  check();
+  if (
+    dockPath &&
+    bundleId &&
+    systemPreferences.isTrustedAccessibilityClient(false)
+  ) {
+    const clicked = await dockSwitch({
+      dockPath,
+      driver,
+      cursor: driver.cursor,
+      access: platformAccess(),
+      displays: () => screen.getAllDisplays(),
+      check,
+    });
+    if (clicked) return { bundleId };
+  }
+  // The app may not be pinned or the Dock may be hidden. Never replay a click.
+  check();
+  await promisify(execFile)("/usr/bin/open", ["-a", dockPath || target]);
+  return { bundleId };
+}
 async function openProgram(name, signal) {
   const key = appTarget(appKey(name));
   if (mac && key === "browser") {
@@ -692,8 +771,7 @@ async function openProgram(name, signal) {
     if (!bundleId || bundleId === "local.vocdive.plan.desktop")
       throw Error("Check the default browser in System Settings.");
     signal?.throwIfAborted();
-    await promisify(execFile)("/usr/bin/open", ["-a", handler.path]);
-    return { bundleId };
+    return switchMac(handler.path, signal);
   }
   if (folders.includes(key)) {
     const error = await shell.openPath(app.getPath(key));
@@ -708,14 +786,8 @@ async function openProgram(name, signal) {
       : null;
   if (pair) {
     const target = pair[mac ? 0 : 1];
-    if (mac) {
-      await promisify(execFile)("/usr/bin/open", ["-a", target]);
-      return {
-        bundleId:
-          bundleIdOf(target) ||
-          bundleIdForName(path.basename(target).replace(/\.app$/i, "")),
-      };
-    } else if (target.endsWith(".exe"))
+    if (mac) return switchMac(target, signal);
+    else if (target.endsWith(".exe"))
       await new Promise((resolve, reject) => {
         const child = require("node:child_process").spawn(target, [], {
           detached: true,
@@ -796,7 +868,8 @@ async function execute(steps, localOnly) {
   disarm();
   if (!localOnly) shortcuts.reset();
   const token = epoch;
-  const bounds = driver.hypr ? await driver.monitor() : primary().bounds;
+  const desktop = view();
+  const bounds = driver.hypr ? await driver.monitor() : desktop.bounds;
   const mode = pointerMode(config.pointerMode);
   let last = await cursor(),
     result = "";
@@ -804,6 +877,8 @@ async function execute(steps, localOnly) {
     const current = await cursor();
     if (reviewed) last = current;
     if (token !== epoch) throw Error("Cancelled");
+    if (mac && JSON.stringify(desktop) !== JSON.stringify(view()))
+      throw Error("Paused · Display layout changed.");
     return current;
   };
   for (const [index, step] of steps.entries()) {
@@ -822,7 +897,7 @@ async function execute(steps, localOnly) {
       const x = ((last.x - bounds.x) * 1000) / bounds.width,
         y = ((last.y - bounds.y) * 1000) / bounds.height;
       if (!(x >= 0 && y >= 0 && x < 1000 && y < 1000))
-        throw Error("Pointer outside the primary display.");
+        throw Error("Pointer outside the shared desktop.");
       s = { ...s, x, y };
     }
     const before = localOnly ? {} : await guard.before(s, check);
@@ -881,9 +956,11 @@ async function execute(steps, localOnly) {
       continue;
     }
     if (a === "open") {
-      const launch = await openProgram(s.text);
-      if (!localOnly && mac) await settleLaunch(launch);
-      else if (!localOnly) await delay(220);
+      const launch = await openProgram(s.text, guard.signal);
+      if (!localOnly && mac) {
+        if ((await settleLaunch(launch)) === false)
+          throw Error("The app did not come to the front.");
+      } else if (!localOnly) await delay(220);
       await verify();
       if (guard.unverified) break;
       continue;
@@ -895,14 +972,22 @@ async function execute(steps, localOnly) {
     if (mac && !systemPreferences.isTrustedAccessibilityClient(false))
       throw Error("Allow Accessibility in Settings to control apps.");
     if (s.x != null && (a === "move" || pointerInput)) {
-      const p = {
-        x:
-          bounds.x +
-          Math.min(bounds.width - 1, Math.round((s.x * bounds.width) / 1000)),
-        y:
-          bounds.y +
-          Math.min(bounds.height - 1, Math.round((s.y * bounds.height) / 1000)),
-      };
+      const p = mac
+        ? pointFor(desktop, s)
+        : {
+            x:
+              bounds.x +
+              Math.min(
+                bounds.width - 1,
+                Math.round((s.x * bounds.width) / 1000),
+              ),
+            y:
+              bounds.y +
+              Math.min(
+                bounds.height - 1,
+                Math.round((s.y * bounds.height) / 1000),
+              ),
+          };
       const start = last;
       const frames = config.slow ? 16 : 1;
       for (let i = 1; i <= frames; i++) {
@@ -933,10 +1018,12 @@ async function execute(steps, localOnly) {
         last.x < b.x + b.width &&
         last.y >= b.y &&
         last.y < b.y + b.height;
-      if (underBar || last.y < bounds.y + 30 || bar.isFocused()) {
+      const area = mac ? desktop.tiles.find((t) => contains(t, last)) : bounds;
+      if (!area || underBar || last.y < area.y + 30 || bar.isFocused()) {
+        const targetArea = area || primary().bounds;
         last = {
-          x: bounds.x + Math.round(bounds.width * 0.3),
-          y: bounds.y + Math.round(bounds.height * 0.55),
+          x: targetArea.x + Math.round(targetArea.width * 0.3),
+          y: targetArea.y + Math.round(targetArea.height * 0.55),
         };
         await driver.move(
           mac || driver.hypr ? last : screen.dipToScreenPoint(last),
@@ -959,6 +1046,13 @@ async function execute(steps, localOnly) {
         if (process.platform === "win32")
           alignWindowsPointer(last, current, screen, driver.move, mode);
       }
+      if (
+        mac &&
+        (driver.inputHeld() ||
+          Math.hypot(driver.cursor().x - last.x, driver.cursor().y - last.y) >
+            3)
+      )
+        throw Error("Paused · Pointer or modifier keys changed.");
       await driver.click(
         last,
         a === "right_click" ? "right" : "left",
@@ -1315,6 +1409,7 @@ else
     configPath = path.join(app.getPath("userData"), "preferences.json");
     try {
       const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
+      config.allDisplays = mac && saved.allDisplays === true;
       if (typeof saved.speaker === "boolean") speaker = saved.speaker;
       if (["deepseek", "doubao"].includes(saved.modelId))
         modelId = saved.modelId;
@@ -1339,13 +1434,26 @@ else
         if (!live || !busy || req.frame !== bar.webContents.mainFrame)
           return callback({});
         try {
+          const requested = selectedDisplay ?? String(primary().id);
+          selectedDisplay = null;
+          const token = epoch;
           const sources = await desktopCapturer.getSources({
             types: ["screen"],
             thumbnailSize: { width: 0, height: 0 },
           });
+          if (
+            token !== epoch ||
+            !busy ||
+            !view().tiles.some((t) => t.id === requested)
+          )
+            return callback({});
           const video =
-            sources.find((s) => s.display_id === String(primary().id)) ||
-            (sources.length === 1 ? sources[0] : null);
+            sources.find((s) => s.display_id === requested) ||
+            (sources.length === 1 &&
+            view().tiles.length === 1 &&
+            !sources[0].display_id
+              ? sources[0]
+              : null);
           callback(video ? { video } : {});
         } catch {
           callback({});
@@ -1395,13 +1503,24 @@ else
         if (!bar.isDestroyed()) bar.hide();
       } else show();
     });
+    geometry = JSON.stringify(view());
+    function displayChanged() {
+      const next = JSON.stringify(view());
+      if (geometry === next) return;
+      geometry = next;
+      if (busy || voice)
+        stop("Display layout changed. Please repeat the task.");
+    }
+    screen.on("display-added", displayChanged);
+    screen.on("display-removed", displayChanged);
     screen.on("display-metrics-changed", () => {
+      displayChanged();
       if (bar.isDestroyed()) return;
       // Opening or resizing another app can emit a harmless display-metric
       // update. Keep the voice session and microphone alive; only re-anchor
       // our own overlay and bar to the current display geometry.
       if (overlay && !overlay.isDestroyed()) {
-        overlay.setBounds(primary().bounds);
+        overlay.setBounds(view().bounds);
       }
       position(bar.getBounds().height);
     });

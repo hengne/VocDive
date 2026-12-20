@@ -42,6 +42,19 @@ function fixture(t) {
     return el;
   }
   const button = add();
+  const dockItem = {
+    pid: pid + 10,
+    AXRole: "AXDockItem",
+    AXSubrole: "AXApplicationDockItem",
+    AXURL: { url: "/Applications/Microsoft Edge.app" },
+    AXTitle: "Microsoft Edge",
+    AXPosition: point(30, -60),
+    AXSize: size(48, 48),
+  };
+  const dock = {
+    pid: pid + 10,
+    AXChildren: [{ AXRole: "AXList", AXChildren: [dockItem] }],
+  };
   const refs = new Map();
   function retain(ref) {
     refs.set(ref, (refs.get(ref) || 0) + 1);
@@ -54,7 +67,17 @@ function fixture(t) {
   }
   const api = {
     CFGetTypeID: (ref) =>
-      Array.isArray(ref) ? "array" : ref.kind ? "value" : typeof ref,
+      ref.url
+        ? "url"
+        : Array.isArray(ref)
+          ? "array"
+          : ref.kind
+            ? "value"
+            : typeof ref,
+    CFURLGetTypeID: () => "url",
+    CFURLCopyFileSystemPath: (url) => retain(url.url),
+    AXUIElementCreateApplication: (owner) =>
+      owner === dock.pid ? retain(dock) : null,
     AXUIElementGetTypeID: () => "object",
     CFArrayGetTypeID: () => "array",
     CFBooleanGetTypeID: () => "boolean",
@@ -106,6 +129,7 @@ function fixture(t) {
       return put(
         out,
         state.overlay ||
+          (state.withDock && x === 54 && y === -36 && dockItem) ||
           [win, ...state.extraWindows]
             .flatMap((w) => w.AXChildren)
             .find((el) => {
@@ -121,9 +145,12 @@ function fixture(t) {
       return state.result || 0;
     },
   };
-  const adapter = createAdapter({
-    func: (proto) => api[proto.match(/(\w+)\(/)[1]],
-  });
+  const adapter = createAdapter(
+    {
+      func: (proto) => api[proto.match(/(\w+)\(/)[1]],
+    },
+    (name) => (state.withDock && name === "Dock" ? dock.pid : 0),
+  );
   t.after(() => {
     adapter.dispose();
     assert.equal(refs.size, 0, "all copied and retained references released");
@@ -335,4 +362,28 @@ test("macOS snaps every visible window and labels extra control roles", (t) => {
   assert.deepEqual(ax.performed, [[play, "AXPress"]]);
   second.AXMinimized = true;
   assert.equal(ax.matches(request), false);
+});
+
+test("Dock belongs to its own process and requires a live icon hit", (t) => {
+  const ax = fixture(t);
+  ax.withDock = true;
+  const dockPath = "/Applications/Microsoft Edge.app";
+  const snapshot = ax.snapshot();
+  const window = snapshot.windows.find((w) => w.id === "__dock");
+  const target = { window: window.id, control: window.controls[0] };
+  assert(!JSON.stringify(snapshot).includes("/Applications/"));
+  assert.equal(ax.matches(target), true);
+  assert.equal(ax.press(target), false);
+  assert.deepEqual(ax.dock({ dockPath, point: { x: 54, y: -36 } }), {
+    x: 30,
+    y: -60,
+    width: 48,
+    height: 48,
+  });
+  assert.equal(ax.dock({ dockPath, point: { x: 72, y: 10 } }), null);
+  assert.equal(ax.dock({ dockPath: "/Fake/Microsoft Edge.app" }), null);
+  ax.overlay = ax.button;
+  assert.equal(ax.matches(target), false);
+  assert.equal(ax.dock({ dockPath }), null);
+  assert.deepEqual(ax.performed, []);
 });

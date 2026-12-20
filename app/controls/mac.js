@@ -91,7 +91,7 @@ function frontPid() {
   }
 }
 
-function createAdapter(lib) {
+function createAdapter(lib, lookupPid = systemPid) {
   const bind = (prototype) => lib.func(prototype);
   const trusted = bind("bool AXIsProcessTrusted(void)");
   const system = bind("void *AXUIElementCreateSystemWide(void)");
@@ -135,6 +135,8 @@ function createAdapter(lib) {
   const arrayType = bind("unsigned long CFArrayGetTypeID(void)")();
   const stringType = bind("unsigned long CFStringGetTypeID(void)")();
   const booleanType = bind("unsigned long CFBooleanGetTypeID(void)")();
+  const urlType = bind("unsigned long CFURLGetTypeID(void)")?.();
+  const urlPath = bind("void *CFURLCopyFileSystemPath(void *, int)");
   const valueType = bind("unsigned long AXValueGetTypeID(void)")();
   const utf8 = 0x08000100;
 
@@ -181,6 +183,8 @@ function createAdapter(lib) {
       for (const { el } of w.items) release(el);
       release(w.el);
     }
+    for (const surface of saved.surfaces || [])
+      for (const { el } of surface.items) release(el);
     saved = undefined;
   }
 
@@ -403,6 +407,12 @@ function createAdapter(lib) {
         return { role: canonical, name, ...box };
       }
 
+      // A direct switch can start on the desktop or from a panel with no
+      // focused window. Read only the system Dock, never the browser tree.
+      if (target?.dockPath && !press) {
+        const hits = surfaceEntries("dock", target.dockPath);
+        return hits.length === 1 ? hits[0].box : null;
+      }
       if (!reading) {
         const live = activeApp();
         if (!live || !saved || saved.used || live.owner !== saved.owner)
@@ -417,7 +427,7 @@ function createAdapter(lib) {
           if (
             !item ||
             press ||
-            saved.owner !== systemPid(kind === "dock" ? "Dock" : "Finder")
+            pid(item.el) !== lookupPid(kind === "dock" ? "Dock" : "Finder")
           )
             return false;
           const now = surfaceEntries(kind).find((e) => equal(e.el, item.el));
@@ -489,9 +499,9 @@ function createAdapter(lib) {
       }
       // AXUIElementCopyMultipleAttributeValues returns empty arrays for Dock
       // and desktop elements, so surface reads go attribute by attribute.
-      function surfaceEntries(kind) {
+      function surfaceEntries(kind, wanted) {
         if (!createApplication) return [];
-        const owner = systemPid(kind === "dock" ? "Dock" : "Finder");
+        const owner = lookupPid(kind === "dock" ? "Dock" : "Finder");
         if (!owner || owner === process.pid) return [];
         const app = own(createApplication(owner));
         if (timeout(app, 0.04)) return [];
@@ -502,6 +512,13 @@ function createAdapter(lib) {
         const take = (el, role, ownerPid) => {
           if (out.length >= maxSurfaceItems) return;
           if (pid(el) !== ownerPid || timeout(el, 0.03)) return;
+          if (wanted) {
+            const url = one(el, "AXURL");
+            if (!url || type(url) !== urlType) return;
+            const file = urlPath(url, 0);
+            if (!file || string(own(file)).replace(/\/$/, "") !== wanted)
+              return;
+          }
           const kindRole = one(el, "AXRole");
           const sub = one(el, "AXSubrole");
           const hidden = one(el, "AXHidden");
@@ -521,6 +538,12 @@ function createAdapter(lib) {
           const box = bounds(pos, size);
           const name = cleanName(string(title) || string(desc));
           if (!box || !name || !onTop(el, ownerPid, box)) return;
+          if (
+            wanted &&
+            target.point &&
+            !onTop(el, ownerPid, { ...target.point, width: 0, height: 0 })
+          )
+            return;
           out.push({
             el,
             owner: ownerPid,
@@ -656,6 +679,8 @@ function createAdapter(lib) {
     }
   }
   return {
+    dock: ({ dockPath, point, signal }) =>
+      dockPath && run({ dockPath, point }, false, signal),
     snapshot: ({ signal } = {}) => run(null, false, signal),
     matches: (target) => run(target ?? {}, false, target?.signal),
     press: (target) => run(target ?? {}, true, target?.signal),

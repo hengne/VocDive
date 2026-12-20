@@ -150,7 +150,19 @@ $("opacity").onclick = () => {
   $("opacity").title = label;
   $("opacity").setAttribute("aria-label", label);
 };
+const displays = new Map();
+let captureEpoch = 0;
+function releaseDisplays() {
+  captureEpoch++;
+  for (const { stream, video } of displays.values()) {
+    for (const track of stream.getTracks()) track.stop();
+    video.srcObject = null;
+  }
+  displays.clear();
+  frameCanvas.width = 0;
+}
 function release() {
+  releaseDisplays();
   version++;
   if (recorder?.state === "recording") recorder.stop();
   display?.getTracks().forEach((t) => t.stop());
@@ -274,7 +286,59 @@ function capture() {
   return opening;
 }
 const frameCanvas = document.createElement("canvas");
-async function media(kind, arg) {
+async function desktopFrame({ tiles, bounds }) {
+  const epoch = captureEpoch;
+  const verify = () => {
+    if (epoch !== captureEpoch) throw Error("Cancelled");
+  };
+  for (const tile of tiles) {
+    if (displays.has(tile.id)) continue;
+    await sky.invoke("selectDisplay", tile.id);
+    verify();
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 12 },
+      audio: false,
+    });
+    if (epoch !== captureEpoch) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw Error("Cancelled");
+    }
+    const video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = stream;
+    displays.set(tile.id, { stream, video });
+    stream.getVideoTracks()[0].onended = () => {
+      if (displays.get(tile.id)?.stream === stream) releaseDisplays();
+    };
+    await video.play();
+    verify();
+  }
+  const c = frameCanvas;
+  const scale = Math.min(
+    1,
+    (tiles.length > 1 ? 1920 : 1440) / Math.max(bounds.width, bounds.height),
+  );
+  c.width = Math.round(bounds.width * scale);
+  c.height = Math.round(bounds.height * scale);
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#111";
+  ctx.fillRect(0, 0, c.width, c.height);
+  for (const t of tiles) {
+    const { video, stream } = displays.get(t.id);
+    if (!stream.active || video.readyState < 2 || !video.videoWidth)
+      throw Error("Display unavailable.");
+    ctx.drawImage(
+      video,
+      ((t.x - bounds.x) * c.width) / bounds.width,
+      ((t.y - bounds.y) * c.height) / bounds.height,
+      (t.width * c.width) / bounds.width,
+      (t.height * c.height) / bounds.height,
+    );
+  }
+  return c.toDataURL("image/jpeg", 0.78);
+}
+async function media(kind, arg, desktop) {
+  if (desktop && kind === "frame") return desktopFrame(desktop);
   await capture();
   if (kind === "record") {
     const parts = [];
@@ -361,6 +425,9 @@ sky.on("ui", async (name, data) => {
     case "reset":
       reset();
       break;
+    case "releaseDisplays":
+      releaseDisplays();
+      break;
     case "release":
       release();
       break;
@@ -369,7 +436,11 @@ sky.on("ui", async (name, data) => {
       break;
     case "media":
       try {
-        sky.send("result", data.id, await media(data.kind, data.arg));
+        sky.send(
+          "result",
+          data.id,
+          await media(data.kind, data.arg, data.desktop),
+        );
       } catch (e) {
         sky.send("result", data.id, null, e.message);
       }

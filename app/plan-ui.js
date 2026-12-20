@@ -154,6 +154,7 @@ async function openSettings(problem) {
   $("planModel").value = prefs.modelId;
 
   $("speak").checked = prefs.speaker;
+  $("allDisplays").checked = prefs.allDisplays;
   $("shortcutLabel").textContent = "Show panel · " + prefs.shortcut;
   updateRights(prefs.permissions, problem);
   renderKey();
@@ -181,13 +182,20 @@ $("settings").onsubmit = async (e) => {
   if (!prefs.onboarded) return;
   const mode = "act";
   const speaker = $("speak").checked;
+  const allDisplays = $("allDisplays").checked;
   const modelId = $("planModel").value;
   if (
     mode !== prefs.mode ||
     speaker !== prefs.speaker ||
+    allDisplays !== prefs.allDisplays ||
     modelId !== prefs.modelId
   )
-    prefs = await sky.invoke("options", { mode, speaker, modelId });
+    prefs = await sky.invoke("options", {
+      mode,
+      speaker,
+      modelId,
+      allDisplays,
+    });
   $("back").click();
 };
 for (const id of ["input", "screen", "mic"])

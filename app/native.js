@@ -62,6 +62,10 @@ function quartz() {
   const field = lib.func(
     "void CGEventSetIntegerValueField(void *, int, int64_t)",
   );
+  const held = lib.func("bool CGEventSourceButtonState(int, int)");
+  const modifiers = lib.func("uint64_t CGEventSourceFlagsState(int)");
+  const location = lib.func("CGEventGetLocation", point, ["void *"]);
+  const create = lib.func("void *CGEventCreate(void *)");
   const post = lib.func("void CGEventPost(int, void *)");
   const release = lib.func("void CFRelease(void *)");
   const idle = lib.func(
@@ -72,6 +76,17 @@ function quartz() {
     release(e);
   };
   return {
+    cursor() {
+      const e = create(null);
+      if (!e) throw Error("Cannot read pointer position.");
+      try {
+        return location(e);
+      } finally {
+        release(e);
+      }
+    },
+    inputHeld: () =>
+      [0, 1, 2].some((i) => held(1, i)) || !!(Number(modifiers(1)) & 0x1e0000),
     typing: () => idle(1, 10) < 0.032,
     move: (p) => emit(mouse(null, 5, p, 0)),
     click(p, button, count) {

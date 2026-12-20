@@ -29,6 +29,7 @@ contextBridge.exposeInMainWorld("sky", {
   invoke: (name, ...args) => {
     if (
       [
+        "selectDisplay",
         "testArk",
         "voice",
         "settings",

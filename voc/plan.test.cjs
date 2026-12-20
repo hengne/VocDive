@@ -418,3 +418,145 @@ test("Voice recovers once after an audio timeout and never retries after Stop", 
   sockets[1].emit("close");
   assert.equal(sockets.length, 2);
 });
+
+const { layout, pointFor, dockSwitch } = require("../app/controls/desktop");
+const screens = [
+  { id: 1, bounds: { x: 0, y: 0, width: 1500, height: 1000 } },
+  { id: 2, bounds: { x: -500, y: -1400, width: 2500, height: 1400 } },
+];
+test("Both displays use global logical coordinates and reject gaps", () => {
+  const view = layout(screens);
+  assert.deepEqual(view.bounds, {
+    x: -500,
+    y: -1400,
+    width: 2500,
+    height: 2400,
+  });
+  assert.deepEqual(pointFor(view, { x: 100, y: 200 }), { x: -250, y: -920 });
+  assert.deepEqual(pointFor(view, { x: 500, y: 800 }), { x: 750, y: 520 });
+  assert.throws(() => pointFor(view, { x: 50, y: 820 }), /outside/);
+  assert.throws(() => pointFor(view, { x: 980, y: 900 }), /outside/);
+  assert.deepEqual(pointFor(layout([screens[0]]), { x: 1000, y: 1000 }), {
+    x: 1499,
+    y: 999,
+  });
+});
+function switchFixture() {
+  const box = { x: 170, y: -50, width: 40, height: 40 };
+  const events = [];
+  let cursor = { x: 77, y: 99 },
+    closed = false;
+  return {
+    box,
+    events,
+    get closed() {
+      return closed;
+    },
+    opts: {
+      dockPath: "/Applications/Microsoft Edge.app",
+      driver: {
+        inputHeld: () => false,
+        move(p) {
+          cursor = p;
+          events.push("move");
+        },
+        click(p, b, n) {
+          assert.equal(b, "left");
+          assert.equal(n, 1);
+          assert.deepEqual(p, cursor);
+          events.push("click");
+        },
+      },
+      check() {},
+      displays: () => screens,
+      delay: async () => {},
+      cursor: () => cursor,
+      access: {
+        run: async (m) => {
+          assert.equal(m, "dock");
+          return { ...box };
+        },
+        close() {
+          closed = true;
+        },
+      },
+    },
+  };
+}
+test("Dock magnification is remeasured before exactly one global click", async () => {
+  const f = switchFixture();
+  f.opts.delay = async () => {
+    f.box.y = -65;
+  };
+  assert.equal(await dockSwitch(f.opts), true);
+  assert.deepEqual(f.events, ["move", "move", "click"]);
+  assert(f.closed);
+});
+test("Only an initially absent Dock item can fall back to system launch", async () => {
+  const f = switchFixture();
+  f.opts.access.run = () => null;
+  assert.equal(await dockSwitch(f.opts), false);
+  assert.deepEqual(f.events, []);
+  assert(f.closed);
+});
+for (const fault of ["disappeared", "takeover", "aborted", "modifier"]) {
+  test("No Dock click after " + fault, async () => {
+    const f = switchFixture();
+    let moved = false;
+    const cursor = f.opts.cursor;
+    f.opts.cursor = () =>
+      moved && fault === "takeover" ? { x: 0, y: 0 } : cursor();
+    f.opts.check = () => {
+      if (moved && fault === "aborted") throw Error("Cancelled");
+    };
+    f.opts.delay = async () => {
+      moved = true;
+      if (fault === "disappeared") f.opts.access.run = () => null;
+      if (fault === "modifier") f.opts.driver.inputHeld = () => true;
+    };
+    await assert.rejects(dockSwitch(f.opts), /Paused|Cancelled/);
+    assert.deepEqual(f.events, ["move"]);
+    assert(f.closed);
+  });
+}
+test("macOS pointer mode checks AX identity without invoking AXPress", async () => {
+  const actions = [];
+  const guard = new Guard({
+    pointerOnly: true,
+    access: {
+      close() {},
+      async run(method) {
+        actions.push(method);
+        if (method === "snapshot")
+          return {
+            window: "w",
+            controls: [
+              {
+                id: "i",
+                name: "Back",
+                role: "button",
+                x: 0,
+                y: 0,
+                width: 80,
+                height: 60,
+              },
+            ],
+          };
+        return method === "matches";
+      },
+    },
+    bounds: () => ({ x: 0, y: 0, width: 1000, height: 1000 }),
+    read: () => "frame",
+    patchMatches: () => true,
+    approve: () => assert.fail("Unexpected review"),
+  });
+  await guard.observe("frame");
+  const before = await guard.before(
+    { action: "click", x: 40, y: 30 },
+    async () => {},
+  );
+  assert.equal(before.pressed, undefined);
+  await guard.recheck(before, before.step);
+  assert.deepEqual(actions, ["snapshot", "matches"]);
+  guard.reset();
+});

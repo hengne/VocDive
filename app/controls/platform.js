@@ -12,7 +12,11 @@ function macAdapter() {
     old.once("exit", () => clearTimeout(timeout));
   }
   function invoke(method, { signal, check, ...target }) {
-    if (signal.aborted || (!worker && method !== "snapshot")) return null;
+    if (
+      signal.aborted ||
+      (!worker && method !== "snapshot" && method !== "dock")
+    )
+      return null;
     if (!worker) {
       worker = new Worker(require.resolve("./worker"), {
         env: {},
@@ -45,6 +49,7 @@ function macAdapter() {
   }
   return {
     close,
+    dock: (options) => invoke("dock", options),
     snapshot: (options) => invoke("snapshot", options),
     matches: (options) => invoke("matches", options),
     press: (options) => invoke("press", options),

@@ -78,6 +78,7 @@ class Guard {
     patchMatches,
     showLabel,
     delay = wait,
+    pointerOnly = false,
     reviewAll = false,
     trusted = false,
   }) {
@@ -89,6 +90,7 @@ class Guard {
       patchMatches,
       showLabel,
       delay,
+      pointerOnly,
       reviewAll,
       trusted,
     });
@@ -238,7 +240,7 @@ class Guard {
     }
     await check();
     if (!item) return { frame };
-    if (centerButton(step, item)) {
+    if (!this.pointerOnly && centerButton(step, item)) {
       // Native activation can await a slow app. Preserve takeover while it runs.
       let paused;
       const poll = setInterval(

@@ -2,13 +2,20 @@
 
 ## Release checks
 
-Run `npm run test:plan` for the 69 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
+Run `npm run test:plan` for the 78 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
 
 The packaged UI test simulates a missing screen permission and checks the highlighted recovery controls. It uses an isolated profile and random test values. It checks first-run setup, encrypted storage, owner-only file permissions, invalid replacements, saving a new key, retrieval after a process restart, a mocked authentication header, removal and cancellation. The test also checks author metadata, English labels, computer control at startup, model selection, hidden transcripts, simulated speech output, muting, quitting from Settings, quitting while working from the collapsed panel and Command–Q. Run `node_modules/.bin/electron voc/panel.cjs` to check screenshot handling and review cancellation with a synthetic image. No real subscription request is made. Access to the microphone and display is blocked. macOS Keychain access is required. A saved key indicates local storage only. The tests do not check whether a user's key is valid with Ark.
 
 ## Switching and continuous speech
 
 Run `node_modules/.bin/electron voc/live-switch.cjs` after packaging. This online test brings the default browser to the front twice and consumes plan quota. It uses synthetic speech and waits for a deliberate review card to expire. Leave the desktop idle. See [behavior and coverage](SKYDIVE-BEHAVIOR.md).
+
+## Desktop integration checks in 0.1.5
+
+Run these manually on an idle Mac. They move the actual pointer. Finder and Microsoft Edge must be visible in the Dock. Both use the packaged JavaScript modules in an isolated Electron test profile. The test runner and the installed app may have different macOS privacy grants.
+
+- `node_modules/.bin/electron voc/desktop-check.cjs --screens` switches to Edge, Finder and Edge again. It checks the foreground identifier and click count after every command. The optional `--screens` phase uses two extended displays. It verifies local color markers in the main-only and combined screenshots with the network request replaced by an in-memory check. It never prints or saves the desktop. In the two-display test the images measured 1440 × 935 and 1920 × 1817 respectively.
+- `node_modules/.bin/electron voc/live-switch.cjs --dock` uses the real subscription with generated audio and expects a Dock click for each browser switch. The default browser must be in the Dock. The same speech connection handled two switches and a deliberate 24-second review timeout. The test blocks screen capture and physical microphone access. Omitting `--dock` tests the system launcher fallback instead.
 
 ## Earlier development tests
 
@@ -51,4 +58,4 @@ node_modules/.bin/electron voc/window.cjs --test-window-click --speech
 
 The app uses on-demand screenshots and sends only the latest image in each inference request. A turn is limited to six model requests. Inference uses the Ark Agent Plan chat endpoint, with separate Doubao subscription endpoints for transcription and speech. No local inference or fallback to a pay-as-you-go endpoint is configured.
 
-The isolated tests did not use a real microphone, share the desktop, type into another app or verify a fresh user's permissions. Continuous video streaming, overlapping speakers, interruption during speech and long-running tasks were not evaluated. A previous development build unexpectedly displayed a speech connection message at startup. It was not determined whether audio was sent. The current build requires an explicit microphone click. macOS manages microphone permission.
+No test used a physical microphone, sent personal desktop images to Ark, typed into another app or verified a fresh user’s privacy grants. Continuous video streaming, overlapping speakers, interruption during speech and long-running tasks were not evaluated. A previous development build unexpectedly displayed a speech connection message at startup. It was not determined whether audio was sent. The current build requires an explicit microphone click. macOS manages microphone permission.

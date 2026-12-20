@@ -6,7 +6,7 @@ Control your Mac with voice or text through Volcengine Ark Agent Plan. A floatin
 
 ## Download
 
-[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.4/VocDive-0.1.4-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.4)
+[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.5/VocDive-0.1.5-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.5)
 
 Use an Apple silicon Mac running macOS 13 or later. Sign in to a GitHub account with repository access. Open the disk image, drag VocDive to Applications, and eject the disk image. This build has an ad hoc signature and has not been notarized by Apple. macOS may block first launch.
 
@@ -24,13 +24,13 @@ VocDive uses [Electron safeStorage](https://www.electronjs.org/docs/latest/api/s
 
 ## Using VocDive
 
-VocDive starts in computer control with the microphone off. Click the microphone to stream audio to Doubao until you stop it. You can also type a task. Screen tasks send instructions and screenshots of your main display to Ark. A direct request such as “Open Calculator” can launch a supported app without a screenshot. Move private material off that display first. Settings offers DeepSeek V4.1 Flash 1214 and Doubao Seed Evolving for control.
+VocDive starts in computer control with the microphone off. Click the microphone to stream audio to Doubao until you stop it. You can also type a task. Screen tasks send instructions and screenshots of your main display to Ark. A direct request such as “Open Calculator” can launch a supported app without a screenshot. To use multiple displays, enable **Share all displays with Ark for screen tasks** in Settings. This includes every connected display in a combined screenshot. Move private material out of view before starting a task. Settings offers DeepSeek V4.1 Flash 1214 and Doubao Seed Evolving for control.
 
 The panel shows status and action prompts. Spoken requests and answers stay off the panel, even when muted. Doubao reads brief results aloud by default. A short conversation history stays in memory during the session. The app does not save a transcript file. An approval card may show proposed text before typing.
 
 Routine navigation, scrolling, pointer movement and opening common apps can run automatically. Sending, paying, deleting, typing and unfamiliar targets require review. Check the action and target before approving. Use the permissions buttons in Settings for Microphone, Screen Recording and Accessibility.
 
-Say **Switch to the browser** or **切换到浏览器** to activate your Mac's default browser without a screenshot or approval card. You can also name Edge, Chrome, Safari or Firefox. Commands such as **Next tab** and **Scroll down** use shortcuts in supported browsers. During action review, VocDive sends silence to Doubao and ignores new spoken commands. Review expires after 24 seconds and cancels the action. See [behavior and verification](SKYDIVE-BEHAVIOR.md).
+Say **Switch to the browser** or **切换到浏览器** to activate your Mac's default browser without a screenshot or approval card. You can also name Edge, Chrome, Safari or Firefox. VocDive checks the application path and clicks the visible Dock icon with the macOS pointer, including on another display. It uses the macOS launcher if the icon is unavailable. No browser extension is required. Commands such as **Next tab** and **Scroll down** use shortcuts in supported browsers. During action review, VocDive sends silence to Doubao and ignores new spoken commands. Review expires after 24 seconds and cancels the action. See [behavior and verification](SKYDIVE-BEHAVIOR.md).
 
 ## Check the connection and permissions
 

@@ -1,6 +1,7 @@
 // Activates the default browser twice without loading a URL.
 // Uses generated audio and a sample review that expires without executing.
-// No microphone, desktop pixels, clicks in external apps or keystrokes.
+// No microphone, desktop pixels or keystrokes. With --dock, expect two real
+// pointer clicks on the Dock. Without it all mouse input is blocked.
 const {
   app,
   BrowserWindow,
@@ -16,7 +17,8 @@ const { setTimeout: wait } = require("node:timers/promises");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "vocdive-live-"));
 app.setPath("userData", tmp);
 const root = path.resolve(
-  process.argv[2] || "dist/mac-arm64/VocDive.app",
+  process.argv.slice(2).find((v) => v !== "--dock") ||
+    "dist/mac-arm64/VocDive.app",
   "Contents/Resources/app.asar/app",
 );
 const load = (name) => require(path.join(root, name + ".js"));
@@ -37,9 +39,30 @@ desktopCapturer.getSources =
   dialog.showMessageBox =
     deny;
 systemPreferences.getMediaAccessStatus = () => "granted";
-systemPreferences.isTrustedAccessibilityClient = () => true;
+const dock = process.argv.includes("--dock");
+if (!dock) systemPreferences.isTrustedAccessibilityClient = () => true;
 const driver = load("native");
-for (const k of ["click", "press", "scroll", "move", "type"]) driver[k] = deny;
+let clicks = 0;
+for (const k of ["press", "scroll", "type"]) driver[k] = deny;
+if (dock) {
+  const click = driver.click;
+  driver.click = (point, button, count) => {
+    assert.equal(button, "left");
+    assert.equal(count, 1);
+    assert.equal(clicks + 1, commands.length);
+    clicks++;
+    click(point, button, count);
+  };
+} else {
+  driver.click = driver.move = deny;
+  const { Access } = load("controls/platform");
+  const run = Access.prototype.run;
+  Access.prototype.run = function (method, target) {
+    return method === "dock"
+      ? Promise.resolve(null)
+      : run.call(this, method, target);
+  };
+}
 const { DeepSeek } = load("deepseek");
 const { approve, reviewing, reviewCount } = load("controls/review");
 const { launchRequest } = load("commands");
@@ -143,6 +166,7 @@ async function run() {
         state.ended === count
       ) {
         assert.equal(plays, count);
+        assert.equal(clicks, dock ? count : 0);
         assert.equal(await js("window.shots"), 0);
         assert.equal(front(), browserId);
         assert.equal(reviewCount(), count - 1);
@@ -160,9 +184,11 @@ async function run() {
     }
     throw Error("Timeout: frames=" + shots + " replies=" + plays);
   }
+  app.focus({ steal: true });
   win.show();
   win.focus();
   await wait(400);
+  assert.notEqual(front(), browserId);
   const xy = await js(
     '(()=>{const b=$("go").getBoundingClientRect();return {x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)}})()',
   );
@@ -206,7 +232,10 @@ async function run() {
   await verify(2);
   assert.equal(commands.length, 2);
   assert.equal(sessions, 1);
-  console.log("PASS. Two commands, one speech session, zero extra reviews");
+  console.log(
+    "PASS. Two commands, one speech session, zero extra reviews. Dock clicks",
+    clicks,
+  );
 
   await js('$("stop").click()');
   await wait(400);
