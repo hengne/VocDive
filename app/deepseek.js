@@ -56,9 +56,12 @@ class DeepSeek {
     if (callbacks.asrKey) {
       this.asr = new DoubaoAsr({
         key: callbacks.asrKey,
+        recover: true,
         hotwords: callbacks.hotwords,
         onInterim: () => {},
-        onFinal: (text) => this.spokenText(text),
+        onFinal: (text) => {
+          if (!this.acceptSpeech || this.acceptSpeech()) this.spokenText(text);
+        },
         onError: (message) => this.fail(message),
       });
     }

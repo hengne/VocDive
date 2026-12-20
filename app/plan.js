@@ -31,7 +31,7 @@ function prompt(mode) {
     );
   return (
     intro +
-    "Use desktop only for explicit action requests, one step at a time. Never enter credentials, run terminal commands, change security settings, or confirm for the user. Main display coordinates start at the top left and range from 0 to 1000 per axis. Click at target center x,y. Scroll with x,y and dy (positive down). Use open with text for apps and press for shortcuts such as primary+l. Avoid the VocDive panel. Verify the new screenshot after each action. Do not repeat failures. When finished, give a short spoken result in the user’s language. Do not echo the command. Never read secrets or long passages aloud."
+    "Use desktop only for explicit action requests, one step at a time. Never enter credentials, run terminal commands, change security settings, or confirm for the user. Main display coordinates start at the top left and range from 0 to 1000 per axis. Click at target center x,y. Scroll with x,y and dy (positive down). Use open with the app name to switch or launch apps. Use open with text browser for the default web browser. Prefer scrolling and browser navigation keys over coordinate clicks. Use press for shortcuts such as primary+l. Avoid the VocDive panel. Verify the new screenshot after each action. Do not repeat failures. When finished, give a short spoken result in the user’s language. Do not echo the command. Never read secrets or long passages aloud."
   );
 }
 async function speak(text, key, signal, request = fetch) {

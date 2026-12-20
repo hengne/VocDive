@@ -2,9 +2,13 @@
 
 ## Release checks
 
-Run `npm run test:plan` for the 66 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
+Run `npm run test:plan` for the 69 offline checks. They cover model selection, stream parsing, input validation, action review, Mac controls and panel positioning. Run `npm run dmg` to build for Apple silicon, check the local signature, open the packaged UI in a test profile with device access blocked, verify the disk image and generate a SHA-256 checksum.
 
 The packaged UI test simulates a missing screen permission and checks the highlighted recovery controls. It uses an isolated profile and random test values. It checks first-run setup, encrypted storage, owner-only file permissions, invalid replacements, saving a new key, retrieval after a process restart, a mocked authentication header, removal and cancellation. The test also checks author metadata, English labels, computer control at startup, model selection, hidden transcripts, simulated speech output, muting, quitting from Settings, quitting while working from the collapsed panel and Command–Q. Run `node_modules/.bin/electron voc/panel.cjs` to check screenshot handling and review cancellation with a synthetic image. No real subscription request is made. Access to the microphone and display is blocked. macOS Keychain access is required. A saved key indicates local storage only. The tests do not check whether a user's key is valid with Ark.
+
+## Switching and continuous speech
+
+Run `node_modules/.bin/electron voc/live-switch.cjs` after packaging. This online test brings the default browser to the front twice and consumes plan quota. It uses synthetic speech and waits for a deliberate review card to expire. Leave the desktop idle. See [behavior and coverage](SKYDIVE-BEHAVIOR.md).
 
 ## Earlier development tests
 

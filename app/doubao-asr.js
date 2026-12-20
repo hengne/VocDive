@@ -17,6 +17,8 @@ const HOTWORDS = [
   "WorkBuddy",
   "Cortis",
   "YouTube",
+  "浏览器",
+  "微软浏览器",
   "谷歌浏览器",
   "Chrome",
   "Safari",
@@ -81,6 +83,7 @@ class DoubaoAsr {
     onFinal = () => {},
     onError = () => {},
     Socket = WebSocket,
+    recover = false,
   }) {
     this.key = key;
     this.resource = resource;
@@ -90,6 +93,8 @@ class DoubaoAsr {
     this.onFinal = onFinal;
     this.onError = onError;
     this.Socket = Socket;
+    this.recover = recover;
+    this.retryAt = -Infinity;
     this.closed = false;
     this.connected = false;
     this.opening = null;
@@ -116,17 +121,36 @@ class DoubaoAsr {
       }));
       const current = () => !this.closed && ws === this.ws;
       let settled = false;
-      const fail = (message) => {
+      const fail = (message, transient = false) => {
         if (!current()) return;
-        if (!settled) {
-          settled = true;
-          this.opening = null;
-          reject(Error(message));
-        } else this.onError(message);
+        this.ws = null;
         this.connected = false;
+        this.blocks = [];
+        this.opening = null;
+        clearInterval(this.watchdog);
         try {
           ws.close();
         } catch {}
+        if (!settled) {
+          settled = true;
+          reject(Error(message));
+          return;
+        }
+        // Reconnect the recognizer only. Never retry a desktop action or
+        // replay packets from an earlier connection.
+        if (
+          this.recover &&
+          (transient ||
+            /timed out waiting for the next audio packet/i.test(message)) &&
+          performance.now() - this.retryAt > 30000
+        ) {
+          this.retryAt = performance.now();
+          this.connect().catch((e) => {
+            if (!this.closed) this.onError(e.message);
+          });
+          return;
+        }
+        this.onError(message);
       };
       ws.on("open", () => {
         if (!current()) return;
@@ -164,6 +188,21 @@ class DoubaoAsr {
             json: true,
           }),
         );
+        if (this.recover) {
+          this.lastInput = this.lastSent = performance.now();
+          this.watchdog = setInterval(() => {
+            if (!current()) return;
+            const now = performance.now();
+            if (now - this.lastInput > 15000)
+              return fail(
+                "Microphone stopped delivering audio. Check the input device.",
+              );
+            if (now - this.lastSent >= 650 && ws.readyState === 1) {
+              this.sendPacket(Buffer.alloc(BLOCK * 2 * BATCH));
+            }
+          }, 250);
+          this.watchdog.unref?.();
+        }
         resolve();
       });
       ws.on("unexpected-response", (_, res) => {
@@ -174,12 +213,12 @@ class DoubaoAsr {
             : "Doubao connection failed. HTTP " + res.statusCode,
         );
       });
-      ws.on("error", () => fail("Check your connection to Doubao."));
+      ws.on("error", () => fail("Check your connection to Doubao.", true));
       ws.on("close", () => {
         if (!current()) return;
         this.connected = false;
         this.blocks = [];
-        fail("Doubao disconnected.");
+        fail("Doubao disconnected.", true);
       });
       ws.on("message", (data) => {
         if (!current()) return;
@@ -239,6 +278,7 @@ class DoubaoAsr {
     if (this.closed) return;
     const data = Buffer.from(bytes);
     if (data.length !== BLOCK * 2) return;
+    this.lastInput = performance.now();
     if (!this.connected) {
       // Audio before the socket opens is buffered briefly so the first words
       // are not lost while the handshake completes.
@@ -249,11 +289,16 @@ class DoubaoAsr {
     this.blocks.push(data);
     if (this.blocks.length < BATCH) return;
     const payload = Buffer.concat(this.blocks.splice(0, this.blocks.length));
+    this.sendPacket(payload);
+  }
+  sendPacket(payload) {
     if (this.ws?.readyState === 1) {
+      this.lastSent = performance.now();
       this.ws.send(encode(2, payload, this.sequence++));
     }
   }
   close() {
+    clearInterval(this.watchdog);
     this.closed = true;
     this.connected = false;
     this.blocks = [];

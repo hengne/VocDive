@@ -30,6 +30,8 @@ const {
   programs,
   validate,
   launchRequest,
+  appTarget,
+  browserShortcut,
 } = require("./commands");
 const { DeepSeek } = require("./deepseek");
 const plan = require("./plan");
@@ -675,15 +677,24 @@ async function settleLaunch(launch) {
   const deadline = Date.now() + 4000;
   while (Date.now() < deadline) {
     if ((await frontAppId()) === expected) {
-      await delay(200);
-      return;
+      await delay(140);
+      return (await frontAppId()) === expected;
     }
     await delay(70);
   }
-  await delay(220);
+  return false;
 }
-async function openProgram(name) {
-  const key = appKey(name);
+async function openProgram(name, signal) {
+  const key = appTarget(appKey(name));
+  if (mac && key === "browser") {
+    const handler = await app.getApplicationInfoForProtocol("https:");
+    const bundleId = bundleIdOf(handler.path);
+    if (!bundleId || bundleId === "local.vocdive.plan.desktop")
+      throw Error("Check the default browser in System Settings.");
+    signal?.throwIfAborted();
+    await promisify(execFile)("/usr/bin/open", ["-a", handler.path]);
+    return { bundleId };
+  }
   if (folders.includes(key)) {
     const error = await shell.openPath(app.getPath(key));
     if (error) throw Error("Could not open the " + key + " folder.");
@@ -999,6 +1010,7 @@ async function connect(token) {
     mode,
     modelId,
     asrKey: key,
+    acceptSpeech: () => !reviewing() && client === live && voice,
     cancel,
     arm: () => {
       quiet();
@@ -1009,20 +1021,31 @@ async function connect(token) {
       clearStuck();
     },
     launchOnly: async (text, signal) => {
+      if (!mac || client !== live || signal.aborted) return null;
       const step = launchRequest(text);
-      if (
-        !mac ||
-        !step ||
-        needsReview(step) ||
-        signal.aborted ||
-        client !== live
-      )
-        return null;
+      if (!step) {
+        const current = await frontAppId();
+        const chord = browserShortcut(text, current);
+        if (!chord) return null;
+        if (!systemPreferences.isTrustedAccessibilityClient(false))
+          throw Error("Enable Accessibility to control other apps.");
+        if (
+          current !== (await frontAppId()) ||
+          signal.aborted ||
+          client !== live
+        )
+          throw Error("Paused · The active app changed.");
+        await driver.press(chord);
+        return /[\u3400-\u9fff]/u.test(text) ? "好了。" : "Done.";
+      }
+      if (needsReview(step)) return null;
       busy = true;
       ui("busy", true);
       watchEscape();
       status("");
-      await openProgram(step.text);
+      const launch = await openProgram(step.text, signal);
+      if (launch.bundleId && !(await settleLaunch(launch)))
+        throw Error("The app did not come to the front. Check its window.");
       return /[\u3400-\u9fff]/u.test(text) ? "已打开。" : "Opened.";
     },
     observe: (frame) => guard.observe(frame, false),
@@ -1031,7 +1054,7 @@ async function connect(token) {
       if (
         mac &&
         steps.some((s) => /click|^(press|type|scroll|move)$/.test(s.action)) &&
-        permissionState().input !== "ready"
+        !systemPreferences.isTrustedAccessibilityClient(false)
       ) {
         throw Object.assign(
           Error("Enable Accessibility to control other apps."),
@@ -1063,7 +1086,7 @@ async function connect(token) {
     frame: async () => {
       if (client !== live || reviewing()) return "";
       const token = epoch;
-      if (mac && permissionState().screen !== "ready")
+      if (mac && systemPreferences.getMediaAccessStatus("screen") !== "granted")
         throw Error("Enable Screen Recording to see your display.");
       let frame;
       try {
@@ -1142,8 +1165,10 @@ ipcMain.on("hide", () => {
   stop();
   if (!bar.isDestroyed()) bar.hide();
 });
-ipcMain.on("audio", (_, bytes) => {
-  if (voice && !reviewing()) live?.audio(bytes);
+const reviewSilence = Buffer.alloc(640);
+ipcMain.on("audio", (event, bytes) => {
+  if (voice && event.sender === bar?.webContents)
+    live?.audio(reviewing() ? reviewSilence : bytes);
 });
 let confirmingMic = false;
 ipcMain.handle("voice", async (event, automatic = false) => {

@@ -13,9 +13,9 @@ const uncertain =
 const changed =
   "The screen changed. Check the result in the new image before continuing.";
 const navigation =
-  /^(?:back|forward|previous page|next page|zoom in|zoom out|scroll up|scroll down|show more|show less|search|find|play|pause|返回|后退|前进|上一页|下一页|放大|缩小|向上滚动|向下滚动|显示更多|收起|搜索|查找|播放|暂停)$/i;
+  /^(?:back|forward|previous page|next page|zoom in|zoom out|scroll up|scroll down|show more|show less|new tab|next tab|previous tab|新建标签页|上一个标签页|下一个标签页|search|find|play|pause|返回|后退|前进|上一页|下一页|放大|缩小|向上滚动|向下滚动|显示更多|收起|搜索|查找|播放|暂停)$/i;
 const routineApp =
-  /^(?:finder|files|calculator|calendar|notes|textedit|notepad|browser|safari|chrome|google chrome|firefox|mail|music|preview|pages|keynote|numbers|deepseek|doubao|lark|slack|wechat|desktop|downloads|documents|pictures|videos|访达|计算器|日历|备忘录|文本编辑|浏览器|邮件|音乐|预览|微信|飞书|豆包)$/iu;
+  /^(?:finder|files|calculator|calendar|notes|textedit|notepad|browser|default browser|safari|chrome|google chrome|firefox|microsoft edge|edge|brave|brave browser|arc|微软浏览器|mail|music|preview|pages|keynote|numbers|deepseek|doubao|lark|slack|wechat|desktop|downloads|documents|pictures|videos|访达|计算器|日历|备忘录|文本编辑|浏览器|邮件|音乐|预览|微信|飞书|豆包)$/iu;
 const safeKey =
   /^(?:tab|shift\+tab|escape|left|right|up|down|home|end|pageup|pagedown|primary\+[lfta=\-1-9]|ctrl\+(?:shift\+)?tab)$/i;
 
@@ -175,6 +175,16 @@ class Guard {
       const list = await (observation.map ??= this.map());
       signal.throwIfAborted();
       item = hit(list, step.x, step.y);
+      // Only a unique hit inside a known navigation target can be centered.
+      // Never snap an unknown point to a nearby button.
+      if (item && !this.trusted) {
+        const centeredStep = { ...step, x: item.x, y: item.y };
+        if (
+          !needsReview(centeredStep, item) &&
+          hit(list, item.x, item.y) === item
+        )
+          resolved = centeredStep;
+      }
       if (this.trusted) {
         // Snap a slightly-off click onto a nearby small control (or the exact
         // center of the control it landed on) so tiny icon buttons hit.

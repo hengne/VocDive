@@ -6,7 +6,7 @@ Control your Mac with voice or text through Volcengine Ark Agent Plan. A floatin
 
 ## Download
 
-[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.3/VocDive-0.1.3-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.3)
+[Download the Apple silicon DMG](https://github.com/hengne/VocDive/releases/download/v0.1.4/VocDive-0.1.4-macOS-arm64.dmg) · [Release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.1.4)
 
 Use an Apple silicon Mac running macOS 13 or later. Sign in to a GitHub account with repository access. Open the disk image, drag VocDive to Applications, and eject the disk image. This build has an ad hoc signature and has not been notarized by Apple. macOS may block first launch.
 
@@ -29,6 +29,8 @@ VocDive starts in computer control with the microphone off. Click the microphone
 The panel shows status and action prompts. Spoken requests and answers stay off the panel, even when muted. Doubao reads brief results aloud by default. A short conversation history stays in memory during the session. The app does not save a transcript file. An approval card may show proposed text before typing.
 
 Routine navigation, scrolling, pointer movement and opening common apps can run automatically. Sending, paying, deleting, typing and unfamiliar targets require review. Check the action and target before approving. Use the permissions buttons in Settings for Microphone, Screen Recording and Accessibility.
+
+Say **Switch to the browser** or **切换到浏览器** to activate your Mac's default browser without a screenshot or approval card. You can also name Edge, Chrome, Safari or Firefox. Commands such as **Next tab** and **Scroll down** use shortcuts in supported browsers. During action review, VocDive sends silence to Doubao and ignores new spoken commands. Review expires after 24 seconds and cancels the action. See [behavior and verification](SKYDIVE-BEHAVIOR.md).
 
 ## Check the connection and permissions
 

@@ -286,3 +286,135 @@ test("A missing Mac permission stops the action loop immediately", async () => {
   assert.equal(problem, "Enable Accessibility");
   assert.equal(calls, 1);
 });
+
+test("Switch a complete app name, including browser aliases, without a review", () => {
+  const { launchRequest, browserShortcut } = require("../app/commands");
+  const { needsReview } = require("../app/controls/guard");
+  for (const [cmd, name] of [
+    ["切换到浏览器。", "browser"],
+    ["请帮我切回我的浏览器", "browser"],
+    ["切换到默认浏览器", "browser"],
+    ["打开 Safari", "safari"],
+    ["请切到微软 Edge 浏览器！", "edge"],
+    ["切到谷歌浏览器", "chrome"],
+    ["Switch to the browser.", "browser"],
+    ["Go back to Microsoft Edge", "edge"],
+    ["切换到访达", "files"],
+  ]) {
+    const step = launchRequest(cmd);
+    assert.equal(step?.text, name, cmd);
+    assert.equal(needsReview(step), false, cmd);
+  }
+  for (const cmd of [
+    "切换到浏览器并付款",
+    "请勿切换到浏览器",
+    "切到 Edge 后删除记录",
+    "切到浏览器，发送消息",
+    "switch to chrome and submit",
+    "切换到终端",
+    "切到 /tmp/app",
+  ])
+    assert.equal(launchRequest(cmd), null);
+  assert.equal(
+    browserShortcut("下一个标签页", "com.microsoft.edgemac"),
+    "ctrl+tab",
+  );
+  assert.equal(browserShortcut("新建标签页", "com.apple.Terminal"), null);
+  assert.equal(browserShortcut("前进并支付", "com.apple.Safari"), null);
+});
+
+test("Only an unambiguous hit on a navigation control can move to its center", async () => {
+  const item = {
+    id: "local",
+    role: "button",
+    name: "Back",
+    x: 200,
+    y: 220,
+    width: 80,
+    height: 40,
+  };
+  for (const [list, review] of [
+    [[item], false],
+    [[item, { ...item, id: "pay", name: "Pay" }], true],
+    [[{ ...item, name: "删除" }], true],
+  ]) {
+    let asks = 0,
+      actions = 0;
+    const guard = new Guard({
+      access: {
+        close() {},
+        async run(method) {
+          if (method === "snapshot") return { window: "w", controls: list };
+          if (method === "press") actions++;
+          return true;
+        },
+      },
+      bounds: () => ({ x: 0, y: 0, width: 1000, height: 1000 }),
+      read: () => "same",
+      patchMatches: () => true,
+      approve: () => {
+        asks++;
+        return false;
+      },
+    });
+    await guard.observe("same");
+    const test = guard.before(
+      { action: "click", x: 227, y: 243 },
+      async () => {},
+    );
+    if (review) await assert.rejects(test, /cancelled/);
+    else await test;
+    assert.equal(asks, Number(review));
+    assert.equal(actions, Number(!review));
+    guard.reset();
+  }
+});
+
+test("Voice recovers once after an audio timeout and never retries after Stop", async () => {
+  const { DoubaoAsr, encode } = require("../app/doubao-asr"),
+    { EventEmitter } = require("node:events");
+  const sockets = [],
+    errors = [];
+  class Socket extends EventEmitter {
+    constructor() {
+      super();
+      sockets.push(this);
+      this.readyState = 1;
+      queueMicrotask(() => this.emit("open"));
+    }
+    send() {}
+    close() {
+      this.readyState = 3;
+      this.emit("close");
+    }
+  }
+  const asr = new DoubaoAsr({
+    key: "test",
+    recover: true,
+    Socket,
+    onError: (e) => errors.push(e),
+  });
+  await asr.connect();
+  const timeout = encode(
+    9,
+    Buffer.from(
+      JSON.stringify({
+        code: 1,
+        message: "Timed out waiting for the next audio packet.",
+      }),
+    ),
+    1,
+    { json: true },
+  );
+  sockets[0].emit("message", timeout);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sockets.length, 2);
+  assert.equal(asr.connected, true);
+  assert.equal(errors.length, 0);
+  sockets[1].emit("message", timeout);
+  assert.equal(errors.length, 1);
+  assert.equal(sockets.length, 2);
+  asr.close();
+  sockets[1].emit("close");
+  assert.equal(sockets.length, 2);
+});

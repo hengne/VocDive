@@ -7,7 +7,19 @@ const programs = {
   calculator: ["Calculator", "calc.exe"],
   notes: ["Notes", "notepad.exe"],
   files: ["Finder", "explorer.exe"],
-  browser: ["Safari", "https://www.google.com"],
+  browser: [null, "https://www.google.com"], // Resolve the current macOS HTTPS handler at runtime.
+  safari: ["Safari", "Safari"],
+  edge: ["Microsoft Edge", "msedge.exe"],
+  firefox: ["Firefox", "firefox.exe"],
+  brave: ["Brave Browser", "brave.exe"],
+  arc: ["Arc", "Arc.exe"],
+  preview: ["Preview", "explorer.exe"],
+  wechat: ["WeChat", "WeChat.exe"],
+  lark: ["Lark", "Lark.exe"],
+  doubao: ["Doubao", "Doubao.exe"],
+  pages: ["Pages", "Pages.exe"],
+  keynote: ["Keynote", "Keynote.exe"],
+  numbers: ["Numbers", "Numbers.exe"],
   settings: ["System Settings", "ms-settings:"],
   music: ["Music", "spotify:"],
   camera: ["Photo Booth", "microsoft.windows.camera:"],
@@ -246,33 +258,104 @@ function validate(steps) {
 }
 // An exact request to launch a known app needs no screenshot. Never match a
 // partial instruction, arbitrary executable, URL, path, or compound task.
+const appAliases = new Map([
+  ["计算器", "calculator"],
+  ["日历", "calendar"],
+  ["邮件", "mail"],
+  ["备忘录", "notes"],
+  ["访达", "files"],
+  ["finder", "files"],
+  ["文本编辑", "textedit"],
+  ["音乐", "music"],
+  ["浏览器", "browser"],
+  ["默认浏览器", "browser"],
+  ["网页浏览器", "browser"],
+  ["default browser", "browser"],
+  ["web browser", "browser"],
+  ["微软浏览器", "edge"],
+  ["微软edge", "edge"],
+  ["微软edge浏览器", "edge"],
+  ["microsoft edge", "edge"],
+  ["microsoft edge浏览器", "edge"],
+  ["edge浏览器", "edge"],
+  ["谷歌浏览器", "chrome"],
+  ["谷歌chrome", "chrome"],
+  ["chrome浏览器", "chrome"],
+  ["google chrome", "chrome"],
+  ["火狐", "firefox"],
+  ["火狐浏览器", "firefox"],
+  ["safari浏览器", "safari"],
+  ["brave browser", "brave"],
+  ["微信", "wechat"],
+  ["飞书", "lark"],
+  ["豆包", "doubao"],
+  ["预览", "preview"],
+]);
+function appTarget(value) {
+  const name = value
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/gu, " ")
+    .replace(/\s*(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])\s+/gu, "");
+  return appAliases.get(name) || name;
+}
 function launchRequest(input) {
+  const text = input
+    .normalize("NFKC")
+    .trim()
+    .replace(/[.!。！]+$/u, "")
+    .trim();
   const match =
-    /^(?:(?:请)?(?:帮我)?(?:打开|启动)\s*|(?:please\s+)?(?:open|launch|start)\s+)([^。！？!?,，]+?)[。！!]?$/iu.exec(
-      input.trim(),
+    /^(?:(?:请\s*)?(?:你\s*)?(?:帮我|给我|麻烦你)?\s*(?:把我)?(?:打开|启动|切换回|切换到|切换至|切到|转到|回到|切回到|切回|切换)(?:一下)?\s*(?:我的)?|(?:please\s+)?(?:open|launch|start|switch (?:back )?to|go (?:back )?to|focus|bring up)\s+(?:(?:my|the)\s+)?)([^。!?,，]+?)(?:吧|一下)?$/iu.exec(
+      text,
     );
   if (!match) return null;
-  const name = match[1].toLowerCase().trim();
-  const aliases = new Map([
-    ["计算器", "calculator"],
-    ["日历", "calendar"],
-    ["邮件", "mail"],
-    ["备忘录", "notes"],
-    ["访达", "files"],
-    ["finder", "files"],
-    ["文本编辑", "textedit"],
-    ["浏览器", "browser"],
-    ["safari", "browser"],
-    ["音乐", "music"],
-    ["google chrome", "chrome"],
-  ]);
-  const target = aliases.get(name) || name;
+  const target = appTarget(match[1]);
   return Object.hasOwn(programs, target)
     ? { action: "open", text: target }
     : null;
 }
+
+const browserCommands = [
+  [
+    /^(?:下一个标签(?:页)?|下一标签页|切换到下一个标签页|next tab)$/i,
+    "ctrl+tab",
+  ],
+  [
+    /^(?:上一个标签(?:页)?|上一标签页|切换到上一个标签页|previous tab)$/i,
+    "ctrl+shift+tab",
+  ],
+  [
+    /^(?:新建标签页|打开新标签页|新开一个标签页|new tab|open a new tab)$/i,
+    "primary+t",
+  ],
+  [/^(?:后退|返回上一页|go back)$/i, "primary+["],
+  [/^(?:前进|go forward)$/i, "primary+]"],
+  [
+    /^(?:向下翻页|往下翻一页|向下滚动|往下滚动|scroll down|page down)$/i,
+    "pagedown",
+  ],
+  [/^(?:向上翻页|往上翻一页|向上滚动|往上滚动|scroll up|page up)$/i, "pageup"],
+  [/^(?:聚焦地址栏|选中地址栏|focus address bar)$/i, "primary+l"],
+];
+function browserShortcut(input, bundle) {
+  if (
+    !/^(?:com\.apple\.safari|com\.microsoft\.edgemac|com\.google\.chrome|org\.mozilla\.firefox|com\.brave\.browser|company\.thebrowser\.browser)$/i.test(
+      bundle,
+    )
+  )
+    return null;
+  const text = input
+    .trim()
+    .replace(/^(?:请)?(?:帮我)?(?:在浏览器里)?/u, "")
+    .replace(/[.!。！]+$/u, "")
+    .trim();
+  return browserCommands.find(([pattern]) => pattern.test(text))?.[1] || null;
+}
 module.exports = {
   launchRequest,
+  appTarget,
+  browserShortcut,
   local,
   LocalCommands,
   programs,

@@ -1,4 +1,4 @@
-VocDive 0.1.3 for Mac
+VocDive 0.1.4 for Mac
 Hengne Li <lihengne@gmail.com>
 
 INSTALL
@@ -49,6 +49,11 @@ Check these permissions again after updating. Exact requests such as
 
 Test Ark checks your saved key with a sample image and synthetic speech.
 It uses plan quota without reading your display or microphone.
+
+Say "Switch to the browser" to bring your default browser forward.
+Name Safari, Edge, Firefox or Chrome to select a specific browser.
+Voice stays connected during action review. VocDive sends silence while
+the card is visible. If you do nothing, the action is cancelled.
 
 Common navigation and scrolling can run automatically. Check the target
 before approving sensitive actions such as sending, paying, deleting,

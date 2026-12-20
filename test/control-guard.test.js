@@ -200,7 +200,7 @@ test("exact local pointing rechecks identity and never presses a button", async 
     assert(!events.includes("press"));
   }
 });
-test("only centered, checked navigation buttons skip review", async () => {
+test("only unique checked navigation hits skip review", async () => {
   const { guard, events } = setup({ screen: ["before", "after"] });
   await guard.observe("before");
   assert.deepEqual(await guard.before(click, noop), { pressed: true });
@@ -209,7 +209,7 @@ test("only centered, checked navigation buttons skip review", async () => {
   assert.equal(guard.takeFrame(), "after");
   assert.equal(guard.takeFrame(), null);
   for (const step of [
-    { ...click, x: 509 },
+    { ...click, x: 560 },
     { ...click, action: "double_click" },
   ]) {
     const { guard, events } = setup({ allow: false });
