@@ -41,11 +41,22 @@ function displayModel() {
 }
 function updateRights(rights, problem) {
   prefs.permissions = rights;
-  const missing = rights.screen !== "ready" || rights.input !== "ready";
+  const missing = [
+    rights.input !== "ready" && "Accessibility",
+    rights.screen !== "ready" && "Screen Recording",
+  ].filter(Boolean);
+  const ready =
+    rights.input === "ready"
+      ? "Mouse and keyboard ready. "
+      : rights.screen === "ready"
+        ? "Screen capture ready. "
+        : "";
   $("settingsNote").textContent =
     problem ||
-    (missing
-      ? "Click a highlighted permission, enable VocDive, then quit and reopen."
+    (missing.length
+      ? ready +
+        missing.join(" and ") +
+        " unavailable to this build. If already on, check the app version and signature."
       : "Screen and desktop control ready.");
   refresh();
   for (const [id, label] of Object.entries({
@@ -208,8 +219,10 @@ for (const id of ["input", "screen", "mic"])
     }
   };
 window.addEventListener("focus", async () => {
-  if (!$("settings").hidden)
-    updateRights((await sky.invoke("settings")).permissions);
+  if (!prefs) return;
+  const { permissions } = await sky.invoke("settings");
+  if (JSON.stringify(permissions) !== JSON.stringify(prefs.permissions))
+    updateRights(permissions);
 });
 sky
   .invoke("settings")

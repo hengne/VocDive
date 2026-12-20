@@ -59,3 +59,9 @@ node_modules/.bin/electron voc/window.cjs --test-window-click --speech
 The app uses on-demand screenshots and sends only the latest image in each inference request. A turn is limited to six model requests. Inference uses the Ark Agent Plan chat endpoint, with separate Doubao subscription endpoints for transcription and speech. No local inference or fallback to a pay-as-you-go endpoint is configured.
 
 No test used a physical microphone, sent personal desktop images to Ark, typed into another app or verified a fresh user’s privacy grants. Continuous video streaming, overlapping speakers, interruption during speech and long-running tasks were not evaluated. A previous development build unexpectedly displayed a speech connection message at startup. It was not determined whether audio was sent. The current build requires an explicit microphone click. macOS manages microphone permission.
+
+## Local commands and update checks after 0.1.5
+
+Run `node_modules/.bin/electron voc/local-commands.cjs` to check the current source with simulated foreground state. The test blocks credentials, screen access, real input and network requests. An exact typed app switch or browser shortcut with no active cloud client must complete without unlocking the saved key. Local text commands in that state skip cloud speech. Voice and general screen tasks still require the saved key. The released 0.1.5 DMG predates this change.
+
+Before replacing a local installation, run `bash voc/check-update.sh /path/to/VocDive.app` against the proposed bundle. This read-only check verifies both bundles and checks the candidate against the current installation's designated requirement. A mismatch exits with code 3. Matching identities do not guarantee that macOS will retain every grant. The script does not install an app, alter the Keychain, reset privacy permissions or cover manual drag-and-drop updates. Use the same Apple signing identity across builds when available.

@@ -84,11 +84,16 @@ function refresh() {
     prefs?.onboarded &&
     (prefs.permissions.screen !== "ready" ||
       prefs.permissions.input !== "ready");
-  $("state").textContent = limited ? "Set up" : state;
+  const partial = limited && prefs.permissions.input === "ready";
+  const label = partial ? "Input ready" : limited ? "Set up" : state;
+  $("state").textContent = label;
+  $("state").title = partial
+    ? "Mouse and keyboard available. Screen Recording unavailable."
+    : label;
   $("gear").classList.toggle("required", !!limited);
   $("gear").title = limited ? "Set up Mac permissions" : "Settings";
-  $("dot").dataset.state = limited ? "Setup" : state;
-  $("dot").title = state;
+  $("dot").dataset.state = limited && !partial ? "Setup" : state;
+  $("dot").title = $("state").title;
   $("activeModel").hidden = state !== "Ready";
   $("identity").classList.toggle("listening", voice);
 }

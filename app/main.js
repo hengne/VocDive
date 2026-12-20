@@ -1094,6 +1094,35 @@ async function execute(steps, localOnly) {
   return result;
 }
 
+// Local switches and browser shortcuts do not need an Ark client. The
+// command handler uses the guard signal until a cloud turn exists.
+async function directControl(text, signal) {
+  if (!mac) return null;
+  signal.throwIfAborted();
+  const step = launchRequest(text);
+  if (!step) {
+    const current = await frontAppId();
+    signal.throwIfAborted();
+    const chord = browserShortcut(text, current);
+    if (!chord) return null;
+    if (!systemPreferences.isTrustedAccessibilityClient(false))
+      throw Error("Enable Accessibility to control other apps.");
+    if (current !== (await frontAppId()) || signal.aborted)
+      throw Error("Paused · The active app changed.");
+    await driver.press(chord);
+    return /[\u3400-\u9fff]/u.test(text) ? "好了。" : "Done.";
+  }
+  if (needsReview(step)) return null;
+  busy = true;
+  ui("busy", true);
+  watchEscape();
+  status("");
+  const launch = await openProgram(step.text, signal);
+  if (launch.bundleId && !(await settleLaunch(launch)))
+    throw Error("The app did not come to the front. Check its window.");
+  return /[\u3400-\u9fff]/u.test(text) ? "已打开。" : "Opened.";
+}
+
 async function connect(token) {
   clearTimeout(idleTimer);
   if (live) return live;
@@ -1114,34 +1143,8 @@ async function connect(token) {
       lastCommand = text;
       clearStuck();
     },
-    launchOnly: async (text, signal) => {
-      if (!mac || client !== live || signal.aborted) return null;
-      const step = launchRequest(text);
-      if (!step) {
-        const current = await frontAppId();
-        const chord = browserShortcut(text, current);
-        if (!chord) return null;
-        if (!systemPreferences.isTrustedAccessibilityClient(false))
-          throw Error("Enable Accessibility to control other apps.");
-        if (
-          current !== (await frontAppId()) ||
-          signal.aborted ||
-          client !== live
-        )
-          throw Error("Paused · The active app changed.");
-        await driver.press(chord);
-        return /[\u3400-\u9fff]/u.test(text) ? "好了。" : "Done.";
-      }
-      if (needsReview(step)) return null;
-      busy = true;
-      ui("busy", true);
-      watchEscape();
-      status("");
-      const launch = await openProgram(step.text, signal);
-      if (launch.bundleId && !(await settleLaunch(launch)))
-        throw Error("The app did not come to the front. Check its window.");
-      return /[\u3400-\u9fff]/u.test(text) ? "已打开。" : "Opened.";
-    },
+    launchOnly: (text, signal) =>
+      client === live ? directControl(text, signal) : null,
     observe: (frame) => guard.observe(frame, false),
     act: (steps) => {
       if (mode !== "act" || client !== live) throw Error("Cancelled");
@@ -1334,6 +1337,13 @@ ipcMain.on("command", async (event, input) => {
   try {
     await release();
     if (token !== epoch) return;
+    if (!live && mac) {
+      const result = await directControl(input, guard.signal);
+      if (token !== epoch) return;
+      // No Keychain read or cloud speech just to acknowledge a local text
+      // command. An existing voice session still handles its own feedback.
+      if (result) return finish("");
+    }
     const client = await connect(token);
     if (client && token === epoch) await client.ask(input);
   } catch (e) {
