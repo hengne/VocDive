@@ -409,6 +409,26 @@ function createAdapter(lib, lookupPid = systemPid) {
 
       // A direct switch can start on the desktop or from a panel with no
       // focused window. Read only the system Dock, never the browser tree.
+      if (target?.dockPoint && !press) {
+        const { x, y } = target.dockPoint;
+        const top = copy(hit, desktop, x, y);
+        if (!top || pid(top) !== lookupPid("Dock") || timeout(top, 0.03))
+          return null;
+        const readOne = (name) => copy(attribute, top, key(name));
+        if (
+          string(readOne("AXRole")) !== "AXDockItem" ||
+          string(readOne("AXSubrole")) !== "AXApplicationDockItem" ||
+          flag(readOne("AXEnabled")) === false ||
+          flag(readOne("AXHidden"))
+        )
+          return null;
+        const url = readOne("AXURL");
+        if (!url || type(url) !== urlType) return null;
+        const path = urlPath(url, 0);
+        const file = path && string(own(path)).replace(/\/$/, "");
+        const name = cleanName(string(readOne("AXTitle")));
+        return file && name ? { file, name } : null;
+      }
       if (target?.dockPath && !press) {
         const hits = surfaceEntries("dock", target.dockPath);
         return hits.length === 1 ? hits[0].box : null;
@@ -679,6 +699,8 @@ function createAdapter(lib, lookupPid = systemPid) {
     }
   }
   return {
+    dockAt: ({ dockPoint, signal }) =>
+      dockPoint && run({ dockPoint }, false, signal),
     dock: ({ dockPath, point, signal }) =>
       dockPath && run({ dockPath, point }, false, signal),
     snapshot: ({ signal } = {}) => run(null, false, signal),

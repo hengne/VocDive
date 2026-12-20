@@ -373,6 +373,11 @@ test("Dock belongs to its own process and requires a live icon hit", (t) => {
   const target = { window: window.id, control: window.controls[0] };
   assert(!JSON.stringify(snapshot).includes("/Applications/"));
   assert.equal(ax.matches(target), true);
+  assert.deepEqual(ax.dockAt({ dockPoint: { x: 54, y: -36 } }), {
+    name: "Microsoft Edge",
+    file: dockPath,
+  });
+  assert.equal(ax.dockAt({ dockPoint: { x: 72, y: 10 } }), null);
   assert.equal(ax.press(target), false);
   assert.deepEqual(ax.dock({ dockPath, point: { x: 54, y: -36 } }), {
     x: 30,

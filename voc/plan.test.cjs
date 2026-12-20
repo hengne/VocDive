@@ -560,3 +560,123 @@ test("macOS pointer mode checks AX identity without invoking AXPress", async () 
   assert.deepEqual(actions, ["snapshot", "matches"]);
   guard.reset();
 });
+
+const { requestedApp } = require("../app/commands");
+const { runningApps, chooseApp, canSwitch } = require("../app/mac-apps");
+test("Exact switch phrases cover apps outside the built-in vocabulary", () => {
+  const app = {
+    name: "Microsoft Outlook",
+    file: "/Applications/Microsoft Outlook.app",
+    id: "com.microsoft.Outlook",
+  };
+  for (const text of [
+    "请帮我切到 Outlook 窗口。",
+    "切换到微软 Outlook",
+    "Switch to the Microsoft Outlook app.",
+    "请，切换到 Outlook，谢谢。",
+    "切换一下到Outlook。",
+  ]) {
+    assert.equal(chooseApp(requestedApp(text), [app]), app, text);
+  }
+  for (const text of [
+    "不要切换到 Outlook",
+    "切换到 Outlook 并发送",
+    "切换到Outlook，删除邮件",
+    "open outlook and pay",
+    "open /tmp/Outlook",
+    "open https://example.org",
+  ]) {
+    assert.equal(chooseApp(requestedApp(text) || "", [app]), null, text);
+  }
+  assert.throws(
+    () =>
+      chooseApp("Outlook", [
+        app,
+        { ...app, file: "/Applications/Outlook.app" },
+      ]),
+    /Multiple/,
+  );
+});
+test("System list ignores background helpers and nested application bundles", () => {
+  const sample = (i, file, kind) =>
+    i +
+    ') "Test" ASN:test\n    bundleID="com.example.test"\n    bundle path="' +
+    file +
+    '"\n    pid = 23 token=[] type="' +
+    kind +
+    '" flavor=3\n';
+  const rows = runningApps(
+    sample(1, "/Applications/Test.app", "Foreground") +
+      sample(2, "/Applications/Test.app/Contents/A.app", "Foreground") +
+      sample(3, "/Applications/Agent.app", "UIElement"),
+  );
+  assert.equal(rows.length, 1);
+  assert.equal(canSwitch(rows[0]), false);
+  assert(canSwitch({ ...rows[0], running: true }));
+  assert(
+    !canSwitch({ ...rows[0], running: true, id: "local.vocdive.plan.desktop" }),
+  );
+  assert(
+    !canSwitch({
+      ...rows[0],
+      running: true,
+      file: "https://example.org/Test.app",
+    }),
+  );
+});
+test("Only local app identities can skip a review for a model switch or Dock click", async () => {
+  const target = {
+    file: "/Applications/Microsoft Outlook.app",
+    id: "com.microsoft.Outlook",
+  };
+  let approved = 0,
+    seen = 0,
+    stable = true;
+  const guard = new Guard({
+    access: {
+      close() {},
+      async run() {
+        return null;
+      },
+    },
+    bounds: () => null,
+    resolveSwitch: async (step) => {
+      seen++;
+      return step.text === "Outlook" || step.x === 45 ? target : null;
+    },
+    read: async () => "frame",
+    patchMatches: () => stable,
+    approve: async () => {
+      approved++;
+      return false;
+    },
+  });
+  await guard.observe("frame");
+  const check = async () => {};
+  for (const step of [
+    { action: "open", text: "Outlook" },
+    { action: "click", x: 45, y: 15 },
+  ]) {
+    const before = await guard.before(step, check);
+    assert.deepEqual(before.switchTarget, target);
+  }
+  assert.equal(approved, 0);
+  assert.equal(seen, 2);
+  stable = false;
+  await assert.rejects(
+    guard.before({ action: "click", x: 45, y: 15 }, check),
+    /target changed/,
+  );
+  stable = true;
+  for (const step of [
+    { action: "type", text: "Outlook" },
+    { action: "press", text: "primary+enter" },
+    { action: "open", text: "unknown", switchTarget: target },
+    { action: "click", x: 4, y: 2, confirmed: true },
+    { action: "right_click", x: 45, y: 15 },
+  ]) {
+    await assert.rejects(guard.before(step, check), /cancelled/);
+  }
+  assert.equal(approved, 5);
+  guard.reset();
+});

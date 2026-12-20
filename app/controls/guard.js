@@ -78,6 +78,7 @@ class Guard {
     patchMatches,
     showLabel,
     delay = wait,
+    resolveSwitch,
     pointerOnly = false,
     reviewAll = false,
     trusted = false,
@@ -90,6 +91,7 @@ class Guard {
       patchMatches,
       showLabel,
       delay,
+      resolveSwitch,
       pointerOnly,
       reviewAll,
       trusted,
@@ -156,6 +158,38 @@ class Guard {
     this.cached = null;
     signal.throwIfAborted();
     const click = step.action.includes("click");
+    // Only the local resolver can return an app. Do not accept a model
+    // claim about the UI element or convert an arbitrary click into a launch.
+    if (
+      this.resolveSwitch &&
+      !this.reviewAll &&
+      observation?.frame &&
+      (step.action === "open" ||
+        (step.action === "click" &&
+          step.ref == null &&
+          step.x != null &&
+          step.y != null))
+    ) {
+      const app = await this.resolveSwitch(step);
+      signal.throwIfAborted();
+      if (app) {
+        await check();
+        if (click) {
+          const now = await this.read();
+          signal.throwIfAborted();
+          if (!this.patchMatches(observation.frame, now, step)) stale();
+        }
+        await check();
+        signal.throwIfAborted();
+        this.attempt = JSON.stringify(["switch", app.id]);
+        if (
+          this.attempt === this.retry ||
+          (this.unverified && observation.frame === this.unverifiedFrame)
+        )
+          throw Error("Paused · That action had no visible effect.");
+        return { switchTarget: app };
+      }
+    }
     let item = null,
       resolved = step;
     if (click && step.ref != null && observation) {

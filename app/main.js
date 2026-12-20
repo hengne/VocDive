@@ -30,9 +30,11 @@ const {
   programs,
   validate,
   launchRequest,
+  requestedApp,
   appTarget,
   browserShortcut,
 } = require("./commands");
+const { resolveApplication, canSwitch } = require("./mac-apps");
 const { DeepSeek } = require("./deepseek");
 const plan = require("./plan");
 const { ArkConfig } = require("./ark-config");
@@ -160,6 +162,7 @@ ipcMain.handle("selectDisplay", (event, id) => {
   selectedDisplay = id;
 });
 const guard = new Guard({
+  resolveSwitch: mac ? verifiedSwitch : null,
   pointerOnly: mac,
   trusted: false,
   reviewAll: false,
@@ -736,9 +739,37 @@ function installedPath(target) {
   }
   return "";
 }
-async function switchMac(target, signal) {
+async function verifiedSwitch(step) {
+  if (step.action === "open") {
+    if (!needsReview(step)) return null;
+    const app = await resolveApplication(step.text, bundleIdOf);
+    return canSwitch(app) ? app : null;
+  }
+  if (
+    step.action !== "click" ||
+    !systemPreferences.isTrustedAccessibilityClient(false)
+  )
+    return null;
+  const point = pointFor(view(), step);
+  const access = platformAccess();
+  try {
+    const item = await access.run("dockAt", { dockPoint: point });
+    if (!item) return null;
+    const app = await resolveApplication(item.name, bundleIdOf);
+    if (!canSwitch(app) || item.file !== app.file) return null;
+    return { ...app, dockOnly: true };
+  } finally {
+    access.close();
+  }
+}
+async function switchMac(target, signal, expected) {
   const dockPath = installedPath(target);
   const bundleId = bundleIdOf(dockPath) || bundleIdForName(target);
+  if (
+    expected &&
+    (!bundleId || expected.id !== bundleId || expected.file !== dockPath)
+  )
+    throw Error("Paused · Application changed.");
   const check = () => signal?.throwIfAborted();
   check();
   if (bundleId && (await frontAppId()) === bundleId) return { bundleId };
@@ -758,6 +789,7 @@ async function switchMac(target, signal) {
     });
     if (clicked) return { bundleId };
   }
+  if (expected?.dockOnly) throw Error("Paused · The Dock item changed.");
   // The app may not be pinned or the Dock may be hidden. Never replay a click.
   check();
   await promisify(execFile)("/usr/bin/open", ["-a", dockPath || target]);
@@ -919,6 +951,15 @@ async function execute(steps, localOnly) {
         }
       }
     };
+    if (before.switchTarget) {
+      const target = before.switchTarget;
+      const launch = await switchMac(target.file, guard.signal, target);
+      if (!(await settleLaunch(launch)))
+        throw Error("The app did not come to the front.");
+      await verify();
+      if (guard.unverified) break;
+      continue;
+    }
     if (before.pressed) {
       await delay(30);
       await verify();
@@ -1100,7 +1141,15 @@ async function directControl(text, signal) {
   if (!mac) return null;
   signal.throwIfAborted();
   const step = launchRequest(text);
-  if (!step) {
+  let match = null;
+  if (!step || needsReview(step)) {
+    const name = requestedApp(text);
+    if (name) {
+      match = await resolveApplication(name, bundleIdOf);
+      signal.throwIfAborted();
+    }
+  }
+  if (!step && !match) {
     const current = await frontAppId();
     signal.throwIfAborted();
     const chord = browserShortcut(text, current);
@@ -1112,12 +1161,17 @@ async function directControl(text, signal) {
     await driver.press(chord);
     return /[\u3400-\u9fff]/u.test(text) ? "好了。" : "Done.";
   }
-  if (needsReview(step)) return null;
+  if (step && needsReview(step) && !match?.running) return null;
+  if (match && !canSwitch(match) && !match.file.startsWith("/Applications/"))
+    return null;
+  if (match?.id === "local.vocdive.plan.desktop") return null;
   busy = true;
   ui("busy", true);
   watchEscape();
   status("");
-  const launch = await openProgram(step.text, signal);
+  const launch = match
+    ? await switchMac(match.file, signal, match)
+    : await openProgram(step.text, signal);
   if (launch.bundleId && !(await settleLaunch(launch)))
     throw Error("The app did not come to the front. Check its window.");
   return /[\u3400-\u9fff]/u.test(text) ? "已打开。" : "Opened.";

@@ -14,7 +14,7 @@ function macAdapter() {
   function invoke(method, { signal, check, ...target }) {
     if (
       signal.aborted ||
-      (!worker && method !== "snapshot" && method !== "dock")
+      (!worker && !["snapshot", "dock", "dockAt"].includes(method))
     )
       return null;
     if (!worker) {
@@ -49,6 +49,7 @@ function macAdapter() {
   }
   return {
     close,
+    dockAt: (options) => invoke("dockAt", options),
     dock: (options) => invoke("dock", options),
     snapshot: (options) => invoke("snapshot", options),
     matches: (options) => invoke("matches", options),

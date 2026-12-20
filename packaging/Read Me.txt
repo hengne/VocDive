@@ -1,4 +1,4 @@
-VocDive 0.1.5 for Mac
+VocDive 0.1.6 for Mac
 Hengne Li <lihengne@gmail.com>
 
 INSTALL
@@ -51,6 +51,11 @@ Check these permissions again after updating. Exact requests such as
 
 Test Ark checks your saved key with a sample image and synthetic speech.
 It uses plan quota without reading your display or microphone.
+
+App switches match the local application list. Direct typed switches work
+without unlocking the API key when there is no cloud session. A VocDive
+review card is separate from a macOS permission request. Unknown actions
+and sensitive operations still need review.
 
 Say "Switch to the browser" to bring your default browser forward.
 Name Safari, Edge, Firefox or Chrome to select a specific browser.

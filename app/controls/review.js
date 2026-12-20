@@ -185,7 +185,7 @@ function approve({ step, item, frame, signal }, tr) {
           picture,
           marker,
           shortcut: "",
-          title: tr("Review this action"),
+          title: tr("VocDive · Review this action"),
           cancel: tr("Cancel"),
           allow: tr("Allow once"),
           note: tr("Check the active app before continuing. Esc cancels."),

@@ -299,18 +299,35 @@ function appTarget(value) {
     .replace(/\s*(?=[\u3400-\u9fff])|(?<=[\u3400-\u9fff])\s+/gu, "");
   return appAliases.get(name) || name;
 }
-function launchRequest(input) {
+function requestedApp(input) {
   const text = input
     .normalize("NFKC")
     .trim()
     .replace(/[.!。！]+$/u, "")
+    .replace(/^(?:请|麻烦|帮我|请你|麻烦你)[,，]\s*/u, "")
+    .replace(/(?:吧|一下)?[,，]?(?:谢谢|谢谢你)$/u, "")
     .trim();
   const match =
-    /^(?:(?:请\s*)?(?:你\s*)?(?:帮我|给我|麻烦你)?\s*(?:把我)?(?:打开|启动|切换回|切换到|切换至|切到|转到|回到|切回到|切回|切换)(?:一下)?\s*(?:我的)?|(?:please\s+)?(?:open|launch|start|switch (?:back )?to|go (?:back )?to|focus|bring up)\s+(?:(?:my|the)\s+)?)([^。!?,，]+?)(?:吧|一下)?$/iu.exec(
+    /^(?:(?:请\s*)?(?:你\s*)?(?:帮我|给我|麻烦你)?\s*(?:把我)?(?:打开|启动|切换一下到|切换回|切换到|切换至|切到|转到|回到|切回到|切回|切换|跳转到|转回|换到|跳到|进入|调出|唤起)(?:一下)?\s*(?:我的)?|(?:please\s+)?(?:open|launch|start|switch (?:back )?to|go (?:back )?to|focus|bring up)\s+(?:(?:my|the)\s+)?)([^。!?,，]+?)(?:吧|一下)?$/iu.exec(
       text,
     );
   if (!match) return null;
-  const target = appTarget(match[1]);
+  const name = match[1]
+    .trim()
+    .replace(/^(?:这个|那个)\s*/u, "")
+    .replace(/([\u3400-\u9fff])app$/iu, "$1")
+    .replace(
+      /(?:这个|那个|的)?\s*(?:应用程序|应用|软件|窗口|客户端|\sapp)$/iu,
+      "",
+    )
+    .trim();
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} ._+&’'()-]{0,99}$/u.test(name)) return null;
+  return name;
+}
+function launchRequest(input) {
+  const name = requestedApp(input);
+  if (!name) return null;
+  const target = appTarget(name);
   return Object.hasOwn(programs, target)
     ? { action: "open", text: target }
     : null;
@@ -353,6 +370,7 @@ function browserShortcut(input, bundle) {
   return browserCommands.find(([pattern]) => pattern.test(text))?.[1] || null;
 }
 module.exports = {
+  requestedApp,
   launchRequest,
   appTarget,
   browserShortcut,

@@ -1,5 +1,6 @@
 // Manual macOS integration test. Clicks the Finder and Microsoft Edge Dock
 // icons. Optional --screens reads the desktop in memory with fetch stubbed.
+// --apps also focuses Outlook and Excel. --tools simulates model actions.
 // Never saves, transmits or prints the desktop. No real key or microphone.
 const {
   app,
@@ -30,7 +31,11 @@ const base = path.resolve(
 const load = (name) => require(path.join(base, name + ".js"));
 const { ArkConfig } = load("ark-config");
 ArkConfig.prototype.hasKey = () => true;
-ArkConfig.prototype.read = async () => "offline";
+let keyReads = 0;
+ArkConfig.prototype.read = async () => {
+  keyReads++;
+  return "offline";
+};
 const { layout } = load("controls/desktop");
 const { reviewCount } = load("controls/review");
 const driver = load("native");
@@ -123,6 +128,32 @@ async function run() {
       shots,
     );
   }
+  if (process.argv.includes("--apps")) {
+    for (const [cmd, id] of [
+      ["帮我切到 Outlook 窗口。", "com.microsoft.Outlook"],
+      ["请切换到 Excel。", "com.microsoft.Excel"],
+      ["切换到 Edge 浏览器", "com.microsoft.edgemac"],
+    ]) {
+      const count = clicks;
+      permitClick = true;
+      await command(cmd);
+      permitClick = false;
+      assert.equal(front(), id);
+      assert.equal(keyReads, 0);
+      console.log(
+        "PASS",
+        id,
+        "Dock clicks",
+        clicks - count,
+        "reviews",
+        reviewCount(),
+        "Keychain reads",
+        keyReads,
+        "screenshots",
+        shots,
+      );
+    }
+  }
   if (!process.argv.includes("--screens")) return;
   assert.equal(systemPreferences.getMediaAccessStatus("screen"), "granted");
   const targets = screen.getAllDisplays();
@@ -146,7 +177,8 @@ async function run() {
     return w;
   });
   await wait(600);
-  let all = false;
+  let all = false,
+    proposal;
   request = async (url, opts) => {
     assert.equal(url, load("plan").CHAT);
     const data = JSON.parse(opts.body)
@@ -178,6 +210,29 @@ async function run() {
       height,
       "verified local color markers",
     );
+    if (proposal) {
+      const step = proposal;
+      proposal = null;
+      return Response.json({
+        choices: [
+          {
+            message: {
+              role: "assistant",
+              tool_calls: [
+                {
+                  id: "switch",
+                  type: "function",
+                  function: {
+                    name: "desktop",
+                    arguments: JSON.stringify({ steps: [step] }),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      });
+    }
     return Response.json({
       choices: [{ message: { role: "assistant", content: "Done" } }],
     });
@@ -195,6 +250,40 @@ async function run() {
   await command("Check test markers");
   assert.equal(shots, 2);
   assert.equal(await js("displays.size"), 0);
+  if (process.argv.includes("--tools")) {
+    const access = load("controls/platform").platformAccess();
+    const commandStep = async (step, expected) => {
+      permitClick = true;
+      proposal = step;
+      await command("Check the requested switch");
+      permitClick = false;
+      assert(!proposal);
+      assert.equal(front(), expected);
+      assert.equal(reviewCount(), 0);
+      console.log(
+        "PASS simulated proposal",
+        step.action,
+        expected,
+        "zero reviews",
+      );
+    };
+    try {
+      await commandStep(
+        { action: "open", text: "Outlook" },
+        "com.microsoft.Outlook",
+      );
+      const box = await access.run("dock", {
+        dockPath: "/Applications/Microsoft Edge.app",
+      });
+      assert(box);
+      const { bounds: b } = layout(targets);
+      const x = Math.round(((box.x + box.width / 2 - b.x) * 1000) / b.width);
+      const y = Math.round(((box.y + box.height / 2 - b.y) * 1000) / b.height);
+      await commandStep({ action: "click", x, y }, "com.microsoft.edgemac");
+    } finally {
+      access.close();
+    }
+  }
   console.log("PASS closed all display tracks, no network calls");
 }
 run()
