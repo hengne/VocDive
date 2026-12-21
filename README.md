@@ -4,6 +4,10 @@ Control your Mac with voice or text. Choose separate profiles for control, voice
 
 **VocDive by Hengne Li** · [lihengne@gmail.com](mailto:lihengne@gmail.com)
 
+![VocDive voice demo showing Excel opening, creating a blank workbook and quitting](media/vocdive-voice-demo.gif)
+
+*Simulated desktop · The captions illustrate spoken commands. VocDive keeps speech off the panel.*
+
 ## Version 0.2.0
 
 [Download the Apple silicon preview](https://github.com/hengne/VocDive/releases/download/v0.2.0-preview.2/VocDive-0.2.0-macOS-arm64.dmg) · [Pre-release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.2.0-preview.2)
