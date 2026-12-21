@@ -20,7 +20,8 @@ function makeClient(request, calls, errors = []) {
   return new DeepSeek(
     "sk-test",
     {
-      model: "deepseek-flash",
+      mode: "act",
+      modelId: "deepseek",
       preferences: "Reply in Chinese.",
       arm() {},
       prepare() {},
@@ -45,9 +46,12 @@ test("DeepSeek streams only visible content and hides reasoning tokens", async (
   const errors = [];
   const client = makeClient(
     async (url, options) => {
-      assert.equal(url, "https://api.deepseek.com/chat/completions");
+      assert.equal(
+        url,
+        "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+      );
       const body = JSON.parse(options.body);
-      assert.equal(body.model, "deepseek-flash");
+      assert.equal(body.model, "deepseek-v4.1-flash-1214");
       assert.equal(body.stream, true);
       assert.equal(body.messages[0].role, "system");
       const content = body.messages.at(-1).content;
@@ -76,7 +80,7 @@ test("DeepSeek tool calls execute and send reasoning_content back with the resul
   const client = makeClient(async (url, options) => {
     bodies.push(JSON.parse(options.body));
     round++;
-    if (round === 1)
+    if (round <= 2)
       return sse([
         chunk({ reasoning_content: "need to click then type" }),
         {
@@ -88,12 +92,14 @@ test("DeepSeek tool calls execute and send reasoning_content back with the resul
                 tool_calls: [
                   {
                     index: 0,
-                    id: "call-1",
+                    id: "call-" + round,
                     type: "function",
                     function: {
                       name: "desktop",
                       arguments:
-                        '{"steps":[{"action":"click","x":500,"y":900},{"action":"type","text":"我爱你"}]}',
+                        round === 1
+                          ? '{"steps":[{"action":"click","x":500,"y":900}]}'
+                          : '{"steps":[{"action":"type","text":"我爱你"}]}',
                     },
                   },
                 ],
@@ -106,7 +112,18 @@ test("DeepSeek tool calls execute and send reasoning_content back with the resul
     return sse([chunk({ content: "已发送“我爱你”。" }, "stop")]);
   }, calls);
   await client.ask("给 Muse 发我爱你");
-  const steps = calls.find((c) => Array.isArray(c));
+  const batches = calls.filter(Array.isArray);
+  assert.deepEqual(
+    batches.map((b) => b.length),
+    [1, 1],
+  );
+  const steps = batches.flat();
+  assert.equal(bodies.length, 3);
+  assert(
+    bodies[2].messages.some(
+      (m) => m.role === "tool" && m.tool_call_id === "call-2",
+    ),
+  );
   assert.equal(steps[0].action, "click");
   assert.equal(steps[1].text, "我爱你");
   const second = bodies[1].messages;
@@ -140,7 +157,8 @@ test("DeepSeek reports a failed action back to the model instead of closing the 
   const client = new DeepSeek(
     "sk-test",
     {
-      model: "deepseek-flash",
+      mode: "act",
+      modelId: "deepseek",
       preferences: "",
       arm() {},
       prepare() {},
@@ -273,14 +291,15 @@ test("DeepSeek history stays bounded across turns", async () => {
   assert.ok(!JSON.stringify(last).includes("一"));
 });
 
-test("DeepSeek injects personal memory live and clears history for a new conversation", async () => {
+test("Control profiles keep private memory out of remote requests and clear history", async () => {
   const bodies = [];
   let remember = "- 用户常用 Muse 发消息";
   let round = 0;
   const client = new DeepSeek(
     "sk-test",
     {
-      model: "deepseek-flash",
+      mode: "act",
+      modelId: "deepseek",
       preferences: "",
       memory: () => remember,
       arm() {},
@@ -298,11 +317,14 @@ test("DeepSeek injects personal memory live and clears history for a new convers
     },
   );
   await client.ask("打开豆包");
-  assert.match(bodies[0].messages[0].content, /用户常用 Muse 发消息/);
+  assert.doesNotMatch(JSON.stringify(bodies[0]), /用户常用 Muse 发消息/);
   remember += "\n- 用户偏好中文";
   client.clearHistory();
   await client.ask("打开飞书");
-  assert.match(bodies[1].messages[0].content, /用户偏好中文/);
+  assert.doesNotMatch(
+    JSON.stringify(bodies[1]),
+    /用户偏好中文|用户常用 Muse 发消息|打开豆包/,
+  );
   assert.equal(bodies[1].messages.length, 2);
   assert.equal(bodies[1].messages[0].role, "system");
   assert.equal(bodies[1].messages.at(-1).role, "user");

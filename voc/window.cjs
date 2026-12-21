@@ -13,15 +13,14 @@ app.setPath("userData", tmp);
 app.on("quit", () => fs.rmSync(tmp, { recursive: true, force: true }));
 app.on("window-all-closed", () => {});
 const root = path.join(
-  os.homedir(),
-  "Applications/VocDive.app/Contents/Resources/app.asar/app",
+  "/Applications/VocDive.app/Contents/Resources/app.asar/app",
 );
 const load = (name) => require(path.join(root, name + ".js"));
 const plan = load("plan"),
   { DeepSeek } = load("deepseek"),
   driver = load("native");
 const { Guard } = load("controls/guard");
-const { approve, patchMatches } = load("controls/review");
+const { patchMatches } = load("controls/frame-check");
 const ffi = require("koffi");
 const ax = ffi.load(
   "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
@@ -46,34 +45,6 @@ function target(step) {
     Math.abs(step.x - 500) < 130 && Math.abs(step.y - 550) < 115,
     "Outside test button",
   );
-}
-async function review(proposal) {
-  target(proposal.step);
-  const accepted = approve(proposal, (t) => t);
-  for (let i = 0; i < 80; i++) {
-    const win = BrowserWindow.getAllWindows().find(
-      (w) =>
-        w.webContents.getURL().endsWith("/controls/review.html") &&
-        w.isVisible(),
-    );
-    if (!win) {
-      await sleep(60);
-      continue;
-    }
-    await sleep(240);
-    const point = await win.webContents.executeJavaScript(
-      '(()=>{const r=document.getElementById("allow").getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()',
-    );
-    for (const type of ["mouseDown", "mouseUp"])
-      win.webContents.sendInputEvent({
-        type,
-        ...point,
-        button: "left",
-        clickCount: 1,
-      });
-    return accepted;
-  }
-  throw Error("Review not visible");
 }
 let key, voiceInput;
 async function trial(modelId) {
@@ -107,11 +78,9 @@ async function trial(modelId) {
     );
   };
   const guard = new Guard({
-    reviewAll: true,
     access: { close() {} },
     bounds: () => null,
     read,
-    approve: review,
     patchMatches,
   });
   let heard, replySeconds;

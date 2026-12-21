@@ -141,36 +141,44 @@ test("Whisper receives the correct token and keeps original scripts", async () =
 });
 
 const root = join(__dirname, "../docs/languages");
-const guides = readdirSync(root).filter(
-  (f) => f.endsWith(".md") && f !== "README.md",
-);
+const guides = !existsSync(root)
+  ? []
+  : readdirSync(root).filter((f) => f.endsWith(".md") && f !== "README.md");
 
-test("the language index links every translated README and its examples work", () => {
-  const index = readFileSync(join(root, "README.md"), "utf8");
-  for (const file of ["README.md", ...guides]) {
-    const page = readFileSync(join(root, file), "utf8");
-    if (file !== "README.md") {
-      const id = file.slice(0, -3);
-      assert.ok(index.includes("](" + file + ")"), file);
-      assert.equal(languageCode(id), id);
-      assert.ok(page.includes("Settings") && page.includes("Language"), file);
-      const greeting = /`(label [^`]+)`/.exec(page);
-      assert.equal(local(greeting[1], id).action, "label");
-      if (phrases[id]) {
-        assert.ok(
-          [...page.matchAll(/`([^`]+)`/g)].some(
-            ([, command]) => local(command, id)?.action === "scroll",
-          ),
-          file,
-        );
+test(
+  "the language index links every translated README and its examples work",
+  {
+    skip:
+      !existsSync(root) &&
+      "Optional upstream language guides are absent. See TESTING.md.",
+  },
+  () => {
+    const index = readFileSync(join(root, "README.md"), "utf8");
+    for (const file of ["README.md", ...guides]) {
+      const page = readFileSync(join(root, file), "utf8");
+      if (file !== "README.md") {
+        const id = file.slice(0, -3);
+        assert.ok(index.includes("](" + file + ")"), file);
+        assert.equal(languageCode(id), id);
+        assert.ok(page.includes("Settings") && page.includes("Language"), file);
+        const greeting = /`(label [^`]+)`/.exec(page);
+        assert.equal(local(greeting[1], id).action, "label");
+        if (phrases[id]) {
+          assert.ok(
+            [...page.matchAll(/`([^`]+)`/g)].some(
+              ([, command]) => local(command, id)?.action === "scroll",
+            ),
+            file,
+          );
+        }
       }
+      for (const [, ref] of page.matchAll(
+        /(?:\]\(|(?:src|href)=")(?!https?:|#)([^#")]+)/g,
+      ))
+        assert.ok(existsSync(resolve(root, ref)), file + " → " + ref);
     }
-    for (const [, ref] of page.matchAll(
-      /(?:\]\(|(?:src|href)=")(?!https?:|#)([^#")]+)/g,
-    ))
-      assert.ok(existsSync(resolve(root, ref)), file + " → " + ref);
-  }
-});
+  },
+);
 
 // Upstream demo cards and release links were removed from the OpenSkydive
 // README, so the translated legacy guides are checked only for their own links

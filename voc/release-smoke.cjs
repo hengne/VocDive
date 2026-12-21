@@ -113,6 +113,47 @@ async function check() {
     assert.equal(fs.statSync(vault.file).mode & 0o777, 0o600);
     assert(!fs.readFileSync(vault.file, "utf8").includes(first));
     assert(!JSON.stringify(await js('sky.invoke("settings")')).includes(first));
+    const { Profiles } = require(path.join(root, "app/model-profiles.js"));
+    const db = new Profiles(tmp, require("electron").safeStorage);
+    const template = JSON.parse(fs.readFileSync(db.reveal(), "utf8"));
+    const extra = {
+      ...template.profiles[0],
+      id: "external",
+      name: "Sample",
+      keyRef: "separate",
+      url: "https://example.org/chat/completions",
+      model: "test-model",
+      params: { temperature: 0.1 },
+    };
+    const otherKey = randomUUID();
+    template.profiles.push(extra);
+    fs.writeFileSync(db.file, JSON.stringify(template));
+    await js('$("reloadProfiles").click()');
+    await waitFor("prefs.profiles.length===5");
+    await js(
+      '$("keyModel").value="external";$("keyModel").dispatchEvent(new Event("change"))',
+    );
+    assert.match(await js('$("keyTarget").textContent'), /example.org/);
+    await saveKey(otherKey);
+    db.reload();
+    const custom = db.vault(db.get("external"));
+    assert.equal(await custom.read(), otherKey);
+    assert.equal(await vault.read(), first);
+    assert(
+      !JSON.stringify(await js('sky.invoke("settings")')).includes(otherKey),
+    );
+    assert(!fs.readFileSync(db.file, "utf8").includes(otherKey));
+    fs.writeFileSync(db.file, "{}");
+    await js('$("reloadProfiles").click()');
+    await waitFor('$("keyNote").classList.contains("error")');
+    assert.equal(await js("prefs.profiles.length"), 5);
+    template.profiles.pop();
+    fs.writeFileSync(db.file, JSON.stringify(template));
+    await js('$("reloadProfiles").click()');
+    await waitFor("prefs.profiles.length===4");
+    console.log(
+      "PASS. Custom profile reload, independent key, invalid edit and recovery.",
+    );
     await saveKey("invalid value");
     assert.equal(await vault.read(), first);
     await saveKey(second);

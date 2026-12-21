@@ -33,4 +33,14 @@ class BarBounds {
     return this.last;
   }
 }
-module.exports = { compact, BarBounds };
+// Use global display coordinates, including screens above or left of the
+// primary one. Preserve the grab offset even after reaching a screen edge.
+function dragPosition(area, size, point, offset) {
+  const clamp = (n, min, range) =>
+    Math.max(min, Math.min(Math.round(n), min + range));
+  return {
+    x: clamp(point.x - offset.x, area.x, area.width - size.width),
+    y: clamp(point.y - offset.y, area.y, area.height - size.height),
+  };
+}
+module.exports = { compact, BarBounds, dragPosition };

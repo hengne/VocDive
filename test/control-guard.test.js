@@ -1,6 +1,7 @@
+const { reasonFor } = require("../app/controls/sensitive");
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { Guard, needsReview } = require("../app/controls/guard");
+const { Guard } = require("../app/controls/guard");
 const { controlMap, hints, hit, cleanName } = require("../app/controls/map");
 const { Access } = require("../app/controls/platform");
 const { saveConfig } = require("../app/providers");
@@ -43,7 +44,7 @@ function setup({
     ),
     read: async () => screen.shift() ?? "before",
     patchMatches: (a, b) => a === b,
-    approve: async (proposal) => {
+    confirmSensitive: async (proposal) => {
       events.push("ask");
       return typeof allow === "function" ? allow(proposal) : allow;
     },
@@ -136,52 +137,20 @@ test("local detection starts with no wait for the helper, labels are optional", 
   release(view(button));
   assert.equal(await stale, "");
 });
-test("trusted guard skips snapshots, approvals and pre-click frame reads", async () => {
-  let snapshots = 0,
-    reads = 0,
-    asks = 0;
-  const guard = new Guard({
-    trusted: true,
-    bounds: () => bounds,
-    access: new Access(
-      {
-        snapshot: () => {
-          snapshots++;
-          return view(button);
-        },
-      },
-      120,
-    ),
-    read: async () => {
-      reads++;
-      return reads === 1 ? "after" : "again";
-    },
-    patchMatches: () => {
-      throw Error("patch should not be compared");
-    },
-    approve: async () => {
-      asks++;
-      return true;
-    },
-    showLabel() {},
-    delay: noop,
-  });
-  await guard.observe("before", false);
-  const before = await guard.before(click, noop);
-  assert.deepEqual(before, {});
-  assert.equal(snapshots, 0);
-  assert.equal(reads, 0);
-  await guard.recheck(before, click);
-  assert.equal(reads, 0);
-  assert.match(await guard.after(click, false), /screen changed/);
-  assert.equal(reads, 1);
-  assert.equal(asks, 0);
-  // Clicking by control number still resolves its center lazily.
-  await guard.observe("after", false);
-  const resolved = await guard.before({ action: "click", ref: 1 }, noop);
-  assert.equal(snapshots, 1);
-  assert.equal(resolved.step.x, 500);
-  assert.equal(resolved.step.y, 500);
+test("unlabelled 33%,70% clicks execute without prompting but still check the frame", async () => {
+  for (const action of ["click", "double_click", "right_click"]) {
+    const { guard, events } = setup({
+      snapshot: () => null,
+      allow: false,
+      screen: ["before", "changed"],
+    });
+    await guard.observe("before");
+    const step = { action, x: 330, y: 700, trusted: true };
+    const result = await guard.before(step, noop);
+    assert.deepEqual(result, { frame: "before" });
+    await assert.rejects(guard.recheck(result, step), /changed/);
+    assert.deepEqual(events, []);
+  }
 });
 test("exact local pointing rechecks identity and never presses a button", async () => {
   const { guard, events } = setup();
@@ -200,7 +169,7 @@ test("exact local pointing rechecks identity and never presses a button", async 
     assert(!events.includes("press"));
   }
 });
-test("only unique checked navigation hits skip review", async () => {
+test("only centered single clicks use native button activation", async () => {
   const { guard, events } = setup({ screen: ["before", "after"] });
   await guard.observe("before");
   assert.deepEqual(await guard.before(click, noop), { pressed: true });
@@ -214,8 +183,8 @@ test("only unique checked navigation hits skip review", async () => {
   ]) {
     const { guard, events } = setup({ allow: false });
     await guard.observe("before");
-    await assert.rejects(guard.before(step, noop), /cancelled/);
-    assert.deepEqual(events, ["ask"]);
+    assert.equal((await guard.before(step, noop)).pressed, undefined);
+    assert.deepEqual(events, []);
   }
 });
 test("an approval applies once to the original target and cannot come from model text", async () => {
@@ -229,18 +198,18 @@ test("an approval applies once to the original target and cannot come from model
     /cancelled/,
   );
   assert.deepEqual(events, ["ask"]);
-  for (const name of ["Send", "Buy now", "Delete", "Confirm", "Post", "전송"])
-    assert(needsReview(click, { ...button, name, x: 500, y: 500 }));
-  for (const step of [
-    { action: "press", text: "enter" },
-    { action: "press", text: "primary+shift+enter" },
-    { action: "type", text: "text" },
-    { action: "copy_region" },
-    { action: "record" },
-    click,
+  for (const name of ["Send", "Buy now", "Delete", "Pay", "Post", "전송"])
+    assert(reasonFor(click, { ...button, name }));
+  assert(reasonFor({ action: "press", text: "primary+shift+enter" }));
+  for (const action of [
+    "type",
+    "scroll",
+    "press",
+    "click",
+    "right_click",
+    "double_click",
   ])
-    assert(needsReview(step));
-  assert(!needsReview({ action: "scroll", dy: 100 }));
+    assert.equal(reasonFor({ action, text: "enter" }), null);
 });
 test("if an approved target changes, or a native press fails, never retry with the pointer", async () => {
   for (const options of [
@@ -269,7 +238,7 @@ test("a fresh patch is checked at the raw click even if the app lacks controls",
   await guard.observe("before");
   const result = await guard.before(click, noop);
   await assert.rejects(guard.recheck(result, click), /changed/);
-  assert.deepEqual(events, ["ask"]);
+  assert.deepEqual(events, []);
 });
 test("no progress stops a dependent batch and blocks even a slightly shifted repeat of a native press", async () => {
   const { guard, events } = setup();
@@ -355,7 +324,7 @@ test("a listed control number resolves to that control's center and cannot be fo
     );
   }
 });
-test("dock and desktop icons skip review; other buttons still require it", async () => {
+test("dock and desktop icons keep their original positions without a prompt", async () => {
   const dock = { ...button, role: "dockitem", name: "Finder" };
   const { guard, events } = setup({
     snapshot: () => view(dock),
@@ -374,14 +343,14 @@ test("dock and desktop icons skip review; other buttons still require it", async
 
   const desk = { ...button, role: "desktopicon", name: "DeepSeek" };
   assert(
-    !needsReview(
+    !reasonFor(
       { ...click, action: "double_click" },
       { ...desk, x: 500, y: 500 },
     ),
   );
 });
 
-test("trusted click snaps a near miss onto the nearest small control", async () => {
+test("a near miss does not redirect a click to a nearby control", async () => {
   let reads = 0;
   const guard = new Guard({
     trusted: true,
@@ -389,12 +358,13 @@ test("trusted click snaps a near miss onto the nearest small control", async () 
     access: new Access({ snapshot: () => view(button) }, 120),
     read: async () => (reads++ === 0 ? "before" : "after"),
     patchMatches: () => true,
-    approve: async () => true,
+    confirmSensitive: async () => true,
     showLabel() {},
     delay: noop,
   });
   await guard.observe("before", true);
   // x=552 is just outside the button's right edge (541.7) but within the snap margin.
   const result = await guard.before({ action: "click", x: 552, y: 500 }, noop);
-  assert.deepEqual(result.step, { action: "click", x: 500, y: 500 });
+  assert.equal(result.step, undefined);
+  assert.equal(reads, 1);
 });

@@ -1,6 +1,5 @@
-// 豆包流式语音识别（火山引擎大模型流式 ASR，双向流式优化版）。
-// 接收渲染进程送来的 16 kHz 单声道 PCM（20 ms 一块），批量成 200 ms 音频包
-// 通过 WebSocket 发送；中间结果实时回调，VAD 判停后回调整句最终文本。
+// Stream signed 16-bit PCM in 20 ms chunks. Batch ten chunks per packet.
+// The server returns cumulative utterances and marks completed speech.
 const WebSocket = require("ws");
 const zlib = require("zlib");
 const { randomUUID } = require("node:crypto");
@@ -23,6 +22,8 @@ const HOTWORDS = [
   "Chrome",
   "Safari",
   "Edge",
+  "Excel",
+  "Microsoft Excel",
   "OpenSkydive",
   "OSD",
 ];
@@ -78,6 +79,7 @@ class DoubaoAsr {
   constructor({
     key,
     resource = RESOURCE,
+    profile,
     hotwords,
     onInterim = () => {},
     onFinal = () => {},
@@ -86,7 +88,12 @@ class DoubaoAsr {
     recover = false,
   }) {
     this.key = key;
-    this.resource = resource;
+    this.resource = profile?.resource ?? resource;
+    this.endpoint = profile?.url ?? URL;
+    this.model = profile?.model ?? "bigmodel";
+    const { hotwords: words, ...params } = profile?.params ?? {};
+    this.params = params;
+    hotwords = words ?? hotwords;
     this.hotwords =
       Array.isArray(hotwords) && hotwords.length ? hotwords : HOTWORDS;
     this.onInterim = onInterim;
@@ -100,7 +107,7 @@ class DoubaoAsr {
     this.opening = null;
     this.blocks = [];
     this.sequence = 1;
-    this.committed = "";
+    this.finalCount = 0;
     this.interim = "";
   }
   connect() {
@@ -108,8 +115,9 @@ class DoubaoAsr {
     if (this.connected) return Promise.resolve();
     if (this.opening) return this.opening;
     this.opening = new Promise((resolve, reject) => {
-      const ws = (this.ws = new this.Socket(URL, {
+      const ws = (this.ws = new this.Socket(this.endpoint, {
         handshakeTimeout: 8000,
+        followRedirects: false,
         perMessageDeflate: false,
         headers: {
           "X-Api-Key": this.key,
@@ -158,7 +166,7 @@ class DoubaoAsr {
         settled = true;
         this.opening = null;
         this.sequence = 1;
-        this.committed = "";
+        this.finalCount = 0;
         this.interim = "";
         const setup = {
           user: { uid: "openskydive-local" },
@@ -170,12 +178,13 @@ class DoubaoAsr {
             channel: 1,
           },
           request: {
-            model_name: "bigmodel",
+            model_name: this.model,
             enable_itn: true,
             enable_punc: true,
             show_utterances: true,
             result_type: "full",
             end_window_size: 500,
+            ...this.params,
             corpus: {
               context: JSON.stringify({
                 hotwords: this.hotwords.map((word) => ({ word })),
@@ -250,23 +259,22 @@ class DoubaoAsr {
   result(result) {
     if (!result) return;
     const utterances = result.utterances;
-    let committed = "";
     let interim = "";
     if (Array.isArray(utterances) && utterances.length) {
-      for (const u of utterances) {
-        if (u.definite) committed += u.text || "";
-        else interim += u.text || "";
-      }
+      // Doubao returns cumulative utterances. Earlier punctuation can change.
+      // Counting characters can cut off the next verb or replay a suffix.
+      const finals = utterances.filter((u) => u.definite);
+      for (const u of utterances) if (!u.definite) interim += u.text || "";
+      const fresh = fixText(
+        finals
+          .slice(this.finalCount)
+          .map((u) => u.text || "")
+          .join(""),
+      ).trim();
+      this.finalCount = finals.length;
+      if (fresh) this.onFinal(fresh);
     } else {
       interim = result.text || "";
-    }
-    if (committed.length > this.committed.length) {
-      const fresh = fixText(committed.slice(this.committed.length)).trim();
-      this.committed = committed;
-      if (fresh) this.onFinal(fresh);
-    } else if (committed.length < this.committed.length) {
-      // A new utterance stream reset text on the server side.
-      this.committed = committed;
     }
     const pending = fixText(interim).trim();
     if (pending !== this.interim) {

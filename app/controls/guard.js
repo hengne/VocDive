@@ -1,12 +1,6 @@
+const { reasonFor } = require("./sensitive");
 const { setTimeout: wait } = require("node:timers/promises");
-const {
-  controlMap,
-  hints,
-  hit,
-  nearest,
-  pointTarget,
-  findLabel,
-} = require("./map");
+const { controlMap, hints, hit, pointTarget, findLabel } = require("./map");
 
 const uncertain =
   "No visible change. Inspect the next image. Do not repeat this input or assume it worked.";
@@ -16,11 +10,9 @@ const navigation =
   /^(?:back|forward|previous page|next page|zoom in|zoom out|scroll up|scroll down|show more|show less|new tab|next tab|previous tab|新建标签页|上一个标签页|下一个标签页|search|find|play|pause|返回|后退|前进|上一页|下一页|放大|缩小|向上滚动|向下滚动|显示更多|收起|搜索|查找|播放|暂停)$/i;
 const routineApp =
   /^(?:finder|files|calculator|calendar|notes|textedit|notepad|browser|default browser|safari|chrome|google chrome|firefox|microsoft edge|edge|brave|brave browser|arc|微软浏览器|mail|music|preview|pages|keynote|numbers|deepseek|doubao|lark|slack|wechat|desktop|downloads|documents|pictures|videos|访达|计算器|日历|备忘录|文本编辑|浏览器|邮件|音乐|预览|微信|飞书|豆包)$/iu;
-const safeKey =
-  /^(?:tab|shift\+tab|escape|left|right|up|down|home|end|pageup|pagedown|primary\+[lfta=\-1-9]|ctrl\+(?:shift\+)?tab)$/i;
-
-// A model cannot grant itself permission with a "confirmed" flag or a reply.
-// Unknown targets get the same review as explicitly sensitive ones.
+function isRoutineLaunch(step) {
+  return step.action === "open" && routineApp.test((step.text || "").trim());
+}
 function centered(step, item) {
   return (
     !!item && Math.abs(step.x - item.x) <= 1 && Math.abs(step.y - item.y) <= 1
@@ -29,26 +21,6 @@ function centered(step, item) {
 function centerButton(step, item) {
   return (
     step.action === "click" && item?.role === "button" && centered(step, item)
-  );
-}
-function needsReview(step, item) {
-  if (step.action.includes("click")) {
-    if (!item || !centered(step, item)) return true;
-    if (item.role === "dockitem" || item.role === "desktopicon")
-      return (
-        !routineApp.test(item.name) ||
-        !["click", "double_click"].includes(step.action)
-      );
-    return !(
-      step.action === "click" &&
-      item.role === "button" &&
-      navigation.test(item.name)
-    );
-  }
-  if (step.action === "press") return !safeKey.test(step.text);
-  if (step.action === "open") return !routineApp.test((step.text || "").trim());
-  return !["move", "scroll", "wait", "label", "box", "line"].includes(
-    step.action,
   );
 }
 const mutates = (s) =>
@@ -74,27 +46,25 @@ class Guard {
     access,
     bounds,
     read,
-    approve,
+    confirmSensitive,
+    instruction = () => "",
     patchMatches,
     showLabel,
     delay = wait,
     resolveSwitch,
     pointerOnly = false,
-    reviewAll = false,
-    trusted = false,
   }) {
     Object.assign(this, {
       access,
       bounds,
       read,
-      approve,
+      confirmSensitive,
+      instruction,
       patchMatches,
       showLabel,
       delay,
       resolveSwitch,
       pointerOnly,
-      reviewAll,
-      trusted,
     });
     this.reset();
   }
@@ -162,7 +132,6 @@ class Guard {
     // claim about the UI element or convert an arbitrary click into a launch.
     if (
       this.resolveSwitch &&
-      !this.reviewAll &&
       observation?.frame &&
       (step.action === "open" ||
         (step.action === "click" &&
@@ -190,6 +159,7 @@ class Guard {
         return { switchTarget: app };
       }
     }
+    let overlap = [];
     let item = null,
       resolved = step;
     if (click && step.ref != null && observation) {
@@ -201,34 +171,21 @@ class Guard {
       if (!item)
         throw Error("Paused · That control number is not on the screen.");
       resolved = { ...step, x: item.x, y: item.y };
-    } else if (
-      click &&
-      step.x != null &&
-      step.y != null &&
-      observation &&
-      (!this.trusted || observation.map)
-    ) {
+    } else if (click && step.x != null && step.y != null && observation) {
       const list = await (observation.map ??= this.map());
       signal.throwIfAborted();
       item = hit(list, step.x, step.y);
+      if (!item) overlap = list.filter((c) => hit([c], step.x, step.y));
       // Only a unique hit inside a known navigation target can be centered.
       // Never snap an unknown point to a nearby button.
-      if (item && !this.trusted) {
+      if (item) {
         const centeredStep = { ...step, x: item.x, y: item.y };
         if (
-          !needsReview(centeredStep, item) &&
+          centerButton(centeredStep, item) &&
+          navigation.test(item.name) &&
           hit(list, item.x, item.y) === item
         )
           resolved = centeredStep;
-      }
-      if (this.trusted) {
-        // Snap a slightly-off click onto a nearby small control (or the exact
-        // center of the control it landed on) so tiny icon buttons hit.
-        const near = item || nearest(list, step.x, step.y, 14);
-        if (near) {
-          item = near;
-          resolved = { ...step, x: item.x, y: item.y };
-        }
       }
     }
     step = resolved;
@@ -239,39 +196,26 @@ class Guard {
       if (this.unverified && observation?.frame === this.unverifiedFrame)
         throw Error("Paused · Waiting for a new screen.");
     }
-    // In trusted mode the user's spoken/written command is the final say.
-    // Approval cards, pre-click snapshots and stability patches only add
-    // latency and abort commands whenever the screen moves; act directly on
-    // the coordinates from the latest frame instead.
-    if (this.trusted) {
-      await check();
-      return item ? { step } : {};
-    }
-    const review =
-      needsReview(step, item) ||
-      (this.reviewAll &&
-        !["wait", "label", "box", "line"].includes(step.action));
-    if (!click && !review) return {};
+    const risk = reasonFor(step, item, this.instruction(), overlap);
+    if (!click && !risk) return {};
     await check();
     const frame = observation?.frame ?? (await this.read());
     if (!observation) this.observation = { frame, map: null };
     signal.throwIfAborted();
     if (!frame) stale();
-    if (review) {
-      if (!(await this.approve({ step, item, frame, signal })))
+    if (risk) {
+      if (!(await this.confirmSensitive?.({ risk, step, signal })))
         throw Error("Action cancelled");
       signal.throwIfAborted();
       await this.delay(85);
       signal.throwIfAborted();
       await check(true);
     }
-    // A target must still look as it did in the proposal after confirmation.
+    // Compare against the original observation, even after a sensitive action dialog.
     // This also protects unlabelled controls and apps with no accessibility API.
-    {
-      const now = await this.read();
-      signal.throwIfAborted();
-      if (!this.patchMatches(frame, now, step)) stale();
-    }
+    const now = await this.read();
+    signal.throwIfAborted();
+    if (!this.patchMatches(frame, now, step)) stale();
     await check();
     if (!item) return { frame };
     if (!this.pointerOnly && centerButton(step, item)) {
@@ -307,7 +251,6 @@ class Guard {
     return { frame, target: item.target, step };
   }
   async recheck({ target, frame }, step) {
-    if (this.trusted) return;
     const { signal } = this;
     if (target && !(await this.access.run("matches", target))) stale();
     signal.throwIfAborted();
@@ -330,8 +273,8 @@ class Guard {
     // Wait briefly for slow but real transitions (app quit animation, page
     // load, a new window) instead of reporting "no visible change" at once.
     // Unchanged actions only pay a few short samples and never loop forever.
-    const tries = this.trusted ? 2 : 4;
-    const gap = this.trusted ? 95 : 130;
+    const tries = 4;
+    const gap = 130;
     for (let i = 0; i < tries && frame === observation.frame; i++) {
       await this.delay(gap);
       frame = await next();
@@ -350,4 +293,4 @@ class Guard {
       : changed;
   }
 }
-module.exports = { Guard, needsReview, mutates };
+module.exports = { Guard, isRoutineLaunch, mutates };

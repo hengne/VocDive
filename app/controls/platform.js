@@ -1,36 +1,38 @@
-const { Worker } = require("node:worker_threads");
-
+// A system-wide hit test can target one of our own NSWindows. Never let
+// AppKit re-enter Electron from a Node worker thread. Run AX in a separate
+// process and keep all desktop input in the parent.
 function macAdapter() {
   let worker;
   function close() {
     const old = worker;
-    if (!old) return;
     worker = null;
-    old.postMessage({ method: "close" });
-    const timeout = setTimeout(() => old.terminate(), 500);
-    timeout.unref();
-    old.once("exit", () => clearTimeout(timeout));
+    old?.kill();
   }
   function invoke(method, { signal, check, ...target }) {
     if (
       signal.aborted ||
-      (!worker && !["snapshot", "dock", "dockAt"].includes(method))
+      (!worker &&
+        !["snapshot", "dock", "dockAt", "windowState"].includes(method))
     )
       return null;
     if (!worker) {
-      worker = new Worker(require.resolve("./worker"), {
-        env: {},
-        stdout: true,
-        stderr: true,
-      });
-      const created = worker;
+      const { utilityProcess } = require("electron");
+      const created = utilityProcess.fork(
+        require.resolve("./worker"),
+        [String(process.pid)],
+        {
+          env: {},
+          stdio: "ignore",
+          serviceName: "VocDive Accessibility",
+        },
+      );
+      worker = created;
       const reset = () => {
-        if (created === worker) worker = null;
+        if (worker === created) worker = null;
       };
-      worker.on("error", reset).once("exit", reset);
+      created.on("error", reset).once("exit", reset);
     }
     const current = worker;
-    const aborted = new Int32Array(new SharedArrayBuffer(4));
     return new Promise((resolve) => {
       const finish = (value) => {
         current.off("message", finish).off("error", abort).off("exit", abort);
@@ -38,17 +40,21 @@ function macAdapter() {
         resolve(value);
       };
       const abort = () => {
-        Atomics.store(aborted, 0, 1);
-        if (current === worker) close();
         finish(null);
+        if (worker === current) close();
       };
       signal.addEventListener("abort", abort, { once: true });
       current.once("message", finish).once("error", abort).once("exit", abort);
-      current.postMessage({ method, target, aborted });
+      try {
+        current.postMessage({ method, target });
+      } catch {
+        abort();
+      }
     });
   }
   return {
     close,
+    windowState: (options) => invoke("windowState", options),
     dockAt: (options) => invoke("dockAt", options),
     dock: (options) => invoke("dock", options),
     snapshot: (options) => invoke("snapshot", options),
@@ -92,7 +98,7 @@ class Access {
 function platformAccess() {
   switch (process.platform) {
     case "darwin":
-      return new Access(macAdapter());
+      return new Access(macAdapter(), 900);
     case "win32":
       return new Access(require("./windows"), 2000);
     case "linux":

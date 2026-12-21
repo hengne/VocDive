@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "id": "deepseek",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "adapter": "chat-completions",
+      "url": "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+      "model": "deepseek-v4.1-flash-1214",
+      "keyRef": "ark",
+      "params": { "thinking": { "type": "disabled" } }
+    },
+    {
+      "id": "doubao",
+      "name": "Doubao Seed Evolving",
+      "adapter": "chat-completions",
+      "url": "https://ark.cn-beijing.volces.com/api/plan/v3/chat/completions",
+      "model": "doubao-seed-evolving",
+      "keyRef": "ark",
+      "params": { "thinking": { "type": "disabled" } }
+    },
+    {
+      "id": "doubao-asr",
+      "name": "Doubao streaming ASR",
+      "adapter": "doubao-asr",
+      "url": "wss://openspeech.bytedance.com/api/v3/plan/sauc/bigmodel_async",
+      "model": "bigmodel",
+      "resource": "volc.seedasr.sauc.duration",
+      "keyRef": "ark",
+      "params": {
+        "end_window_size": 500,
+        "enable_itn": true,
+        "enable_punc": true
+      }
+    },
+    {
+      "id": "doubao-tts",
+      "name": "Doubao Seed TTS 2.0",
+      "adapter": "doubao-tts",
+      "url": "https://openspeech.bytedance.com/api/v3/plan/tts/unidirectional",
+      "model": "seed-tts-2.0",
+      "keyRef": "ark",
+      "params": { "speaker": "zh_female_vv_uranus_bigtts", "speech_rate": 0 }
+    }
+  ]
+}

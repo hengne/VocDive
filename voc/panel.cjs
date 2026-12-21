@@ -24,65 +24,86 @@ app.on("quit", () => {
     console.warn("Could not remove the temporary test profile.");
   }
 });
-let failures = [],
-  reads = 0;
-const driver = require("../app/native");
-const { DeepSeek } = require("../app/deepseek");
-const { Guard } = require("../app/controls/guard");
+const base = process.argv[2]
+  ? path.resolve(process.argv[2], "Contents/Resources/app.asar/app")
+  : path.resolve(__dirname, "../app");
+const load = (name) => require(path.join(base, name));
+fs.writeFileSync(
+  path.join(tmp, "preferences.json"),
+  JSON.stringify({ speaker: false }),
+);
+let failures = [];
+const driver = load("native"),
+  { DeepSeek } = load("deepseek");
 const shot =
   "data:image/jpeg;base64," +
   fs
     .readFileSync(path.join(__dirname, "../assets/fixture.jpg"))
     .toString("base64");
-const deny = () => {
-  failures.push("blocked device");
-  throw Error("no devices in tests");
-};
+function deny() {
+  failures.push("Unexpected external access or dialog");
+  throw Error(failures.at(-1));
+}
 require("electron").dialog.showMessageBox = deny;
-desktopCapturer.getSources = deny;
-systemPreferences.askForMediaAccess = deny;
-systemPreferences.isTrustedAccessibilityClient = () => true;
+desktopCapturer.getSources =
+  systemPreferences.askForMediaAccess =
+  global.fetch =
+    deny;
+systemPreferences.isTrustedAccessibilityClient = (ask) => {
+  assert.equal(ask, false);
+  return true;
+};
 systemPreferences.getMediaAccessStatus = () => "granted";
-for (const key of ["type", "press", "click", "move", "scroll"])
-  driver[key] = deny;
-Guard.prototype.map = async () => [];
-const realCapture = DeepSeek.prototype.capture;
-DeepSeek.prototype.capture = async function (turn) {
-  if (this.mode !== "chat") reads++;
-  return realCapture.call(this, turn);
-};
-const original = DeepSeek.prototype.ask;
-DeepSeek.prototype.ask = function (input) {
-  if (input.includes("模拟点击")) {
-    this.request = async () =>
-      new Response(
-        JSON.stringify({
-          choices: [
-            {
-              message: {
-                role: "assistant",
-                content: "",
-                tool_calls: [
-                  {
-                    id: "test",
-                    type: "function",
-                    function: {
-                      name: "desktop",
-                      arguments: JSON.stringify({
-                        steps: [{ action: "click", x: 500, y: 580 }],
-                      }),
-                    },
-                  },
-                ],
+let cursor = { x: 20, y: 30 };
+const events = [];
+Object.assign(driver, {
+  inputHeld: () => false,
+  cursor: () => cursor,
+  move: (p) => {
+    cursor = p;
+  },
+  click: (p, button, count) => events.push([button, count]),
+  scroll: deny,
+  type: (v) => events.push(["text", v]),
+  press: (v) => events.push(["key", v]),
+});
+load("controls/platform").platformAccess = () => ({
+  close() {},
+  async run() {
+    return null;
+  },
+});
+const ask = DeepSeek.prototype.ask;
+let calls = 0,
+  step;
+DeepSeek.prototype.ask = function (text) {
+  this.request = async () => {
+    const message =
+      ++calls === 1
+        ? {
+            role: "assistant",
+            tool_calls: [
+              {
+                id: "simulated",
+                type: "function",
+                function: {
+                  name: "desktop",
+                  arguments: JSON.stringify({ steps: [step] }),
+                },
               },
-            },
-          ],
-        }),
-        { headers: { "Content-Type": "application/json" } },
-      );
-  }
-  return original.call(this, input);
+            ],
+          }
+        : { role: "assistant", content: "Done" };
+    return Response.json({ choices: [{ message }] });
+  };
+  return ask.call(this, text);
 };
+app.on("browser-window-created", (_, win) =>
+  win.webContents.on("did-start-navigation", (_, url) => {
+    if (String(url).includes("review.html"))
+      failures.push("Legacy approval window was opened");
+  }),
+);
 app.on("web-contents-created", (_, wc) => {
   wc.on("console-message", (detail) => {
     if (detail.level === "error") {
@@ -108,13 +129,6 @@ async function test() {
   await app.whenReady();
   const w = await wait(() => windowBy("bar"));
   const js = (s) => w.webContents.executeJavaScript(s);
-  const save = async (title) => {
-    await sleep(420);
-    fs.writeFileSync(
-      path.join(__dirname, title + ".png"),
-      (await w.webContents.capturePage()).toPNG(),
-    );
-  };
   await sleep(800);
   await js(`navigator.mediaDevices.getDisplayMedia=async()=>{
    window.fixtureReads=(window.fixtureReads||0)+1;
@@ -123,45 +137,82 @@ async function test() {
    c.getContext('2d').drawImage(img,0,0);window.testCanvas=c;return c.captureStream(8)};
    window.fixtureReads=0;`);
 
-  console.log("bar", await js("document.body.innerText.slice(0,140)"));
-  await save("bar");
-  assert.equal(await js("prefs.mode"), "act");
-  assert.equal(await js("busy || voice"), false);
-  await js('$("prompt").value="模拟点击";$("command").requestSubmit()');
-  const review = await wait(() => windowBy("review"));
-  await sleep(700);
-  fs.writeFileSync(
-    path.join(__dirname, "review.png"),
-    (await review.webContents.capturePage()).toPNG(),
+  await js(
+    'window.turnCount=0;sky.on("ui",(n,v)=>{if(n==="busy"&&!v)window.turnCount++});void 0',
   );
-  const pt = await review.webContents.executeJavaScript(
-    '(()=>{const r=document.getElementById("cancel").getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()',
-  );
-  for (const type of ["mouseDown", "mouseUp"])
-    review.webContents.sendInputEvent({
-      type,
-      ...pt,
-      button: "left",
-      clickCount: 1,
+  for (const [command, expected] of [
+    [{ action: "click", x: 330, y: 700 }, ["left", 1]],
+    [{ action: "double_click", x: 330, y: 700 }, ["left", 2]],
+    [{ action: "right_click", x: 330, y: 700 }, ["right", 1]],
+    [{ action: "press", text: "primary+n" }, ["key", "primary+n"]],
+    [{ action: "type", text: "Sample" }, ["text", "Sample"]],
+  ]) {
+    step = command;
+    calls = 0;
+    const count = await js("window.turnCount");
+    await js(
+      '$("prompt").value="Run the spreadsheet test";$("command").requestSubmit()',
+    );
+    await wait(async () => {
+      assert.equal(windowBy("review"), undefined);
+      return (await js("window.turnCount")) > count;
     });
-
-  await wait(() =>
-    js('!busy && $("notice").innerText.includes("Action cancelled")'),
+    assert.deepEqual(failures, []);
+    assert.deepEqual(events.splice(0), [expected], JSON.stringify(command));
+    assert.equal(calls, 2);
+    console.log("PASS", command.action, "exactly once");
+  }
+  const counts = JSON.parse(
+    fs.readFileSync(path.join(tmp, "control-counts.json"), "utf8"),
   );
-  assert.equal(await js("window.fixtureReads"), 1);
-  assert(review.isDestroyed());
-  assert.equal(reads, 1);
-  assert.deepEqual(failures, []);
+  assert.equal(counts.modelActions, 5);
+  assert.equal(counts.reviews ?? 0, 0);
   console.log(
-    "PASS. Synthetic screen, preview cancelled. No real device input.",
+    "PASS routine actions. No dialogs, hardware input or real screenshots.",
+  );
+  let prompts = 0;
+  require("electron").dialog.showMessageBox = async (options) => {
+    prompts++;
+    assert.equal(options.message, "Confirm sensitive action");
+    assert.deepEqual(options.buttons, ["Cancel", "Proceed"]);
+    assert.equal(options.defaultId, 0);
+    return { response: prompts === 5 ? 1 : 0 };
+  };
+  for (const [instruction, flag] of [
+    ["Send the message", false],
+    ["支付账单", false],
+    ["删除这个文件", false],
+    ["Run the spreadsheet test", true],
+    ["Send the message", false],
+    ["Send the message", false],
+  ]) {
+    step = { action: "click", x: 330, y: 700, sensitive: flag };
+    calls = 0;
+    const count = await js("window.turnCount"),
+      before = prompts;
+    await js(
+      '$("prompt").value=' +
+        JSON.stringify(instruction) +
+        ';$("command").requestSubmit()',
+    );
+    await wait(async () => (await js("window.turnCount")) > count);
+    assert.equal(prompts, before + 1);
+    const accepted = prompts === 5;
+    assert.deepEqual(events.splice(0), accepted ? [["left", 1]] : []);
+    assert.equal(calls, accepted ? 2 : 1);
+    assert.deepEqual(failures, []);
+  }
+  assert.equal(prompts, 6);
+  console.log(
+    "PASS 6 sensitive prompts, 5 cancelled with no input, 1 simulated click after confirmation, no retry or reuse.",
   );
 }
 // Use an isolated profile with a synthetic key.
-const { ArkConfig } = require("../app/ark-config");
+const { ArkConfig } = load("ark-config");
 ArkConfig.prototype.hasKey = () => true;
 ArkConfig.prototype.read = async () => "offline";
 global.fetch = deny;
-require("../app/main");
+load("main");
 test()
   .then(() => app.quit())
   .catch(async (e) => {

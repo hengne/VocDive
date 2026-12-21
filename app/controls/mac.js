@@ -1,4 +1,4 @@
-// Worker only. AX identities are retained locally. No window titles, field
+// Utility process. AX identities are retained locally. No window titles, field
 // contents, AXValue attributes or native pointers leave this adapter.
 const { randomUUID } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
@@ -91,7 +91,7 @@ function frontPid() {
   }
 }
 
-function createAdapter(lib, lookupPid = systemPid) {
+function createAdapter(lib, lookupPid = systemPid, hostPid = process.pid) {
   const bind = (prototype) => lib.func(prototype);
   const trusted = bind("bool AXIsProcessTrusted(void)");
   const system = bind("void *AXUIElementCreateSystemWide(void)");
@@ -176,8 +176,12 @@ function createAdapter(lib, lookupPid = systemPid) {
       : null;
   }
 
-  let saved;
+  let saved, originalWindow, initialWindows;
   function dispose() {
+    if (originalWindow) release(originalWindow);
+    originalWindow = null;
+    initialWindows?.forEach((w) => release(w));
+    initialWindows = undefined;
     if (!saved) return;
     for (const w of saved.windows) {
       for (const { el } of w.items) release(el);
@@ -232,12 +236,99 @@ function createAdapter(lib, lookupPid = systemPid) {
     try {
       check();
       if (!trusted()) return fail;
+      // A dedicated short-lived helper retains the original window during a
+      // user-requested close. Never read document names or cell contents.
+      if (target?.windowPid) {
+        const owner = target.windowPid;
+        if (owner === hostPid || owner === process.pid) return null;
+        const app = own(createApplication(owner));
+        if (pid(app) !== owner || timeout(app, 0.09)) return null;
+        const windows = copy(attribute, app, key("AXWindows"));
+        if (!windows || type(windows) !== arrayType) return null;
+        const front = flag(copy(attribute, app, key("AXFrontmost")));
+        const focused = copy(attribute, app, key("AXFocusedWindow"));
+        const list = Array.from({ length: count(windows) }, (_, i) =>
+          at(windows, i),
+        );
+        const win = list.find((w) => focused && equal(w, focused));
+        if (target.checkGallery && !initialWindows)
+          initialWindows = list.map((w) => retain(w));
+        if (!originalWindow && win) originalWindow = retain(win);
+        const role = win && string(copy(attribute, win, key("AXSubrole")));
+        const sheets = win && copy(attribute, win, key("AXSheets"));
+        const dialog =
+          !!win &&
+          (role === "AXDialog" ||
+            role === "AXSystemDialog" ||
+            flag(copy(attribute, win, key("AXModal"))) === true ||
+            !!(sheets && type(sheets) === arrayType && count(sheets)));
+        // Excel can replace the template gallery with a workbook without
+        // increasing AXWindows.count. Inspect only the top-level tab roles.
+        let gallery = false,
+          grid = false;
+        if (
+          target.checkGallery &&
+          win &&
+          !dialog &&
+          role === "AXStandardWindow"
+        ) {
+          const nodes = copy(children, win, key("AXChildren"), 0, 32);
+          if (nodes && type(nodes) === arrayType) {
+            for (let i = 0; i < count(nodes); i++) {
+              const child = at(nodes, i);
+              const childRole = string(copy(attribute, child, key("AXRole")));
+              if (childRole === "AXSplitGroup") grid = true;
+              if (childRole !== "AXTabGroup") continue;
+              const tabs = copy(children, child, key("AXChildren"), 0, 8);
+              if (!tabs || type(tabs) !== arrayType) continue;
+              for (let j = 0; j < count(tabs); j++) {
+                if (
+                  /^(?:New|新建|新增)$/iu.test(
+                    string(copy(attribute, at(tabs, j), key("AXTitle"))),
+                  )
+                )
+                  gallery = true;
+              }
+            }
+          }
+        }
+        return {
+          gallery,
+          // Compare every pre-existing window. A focus change alone cannot
+          // turn another workbook into evidence of successful creation.
+          newWorkbook: !!(
+            initialWindows &&
+            win &&
+            grid &&
+            !gallery &&
+            !initialWindows.some((old) => equal(old, win))
+          ),
+          front: front === true,
+          dialog,
+          count: list.length,
+          standard:
+            role === "AXStandardWindow" &&
+            flag(copy(attribute, win, key("AXMinimized"))) === false,
+          focus: win
+            ? equal(win, originalWindow)
+              ? "original"
+              : "other"
+            : null,
+          originalPresent:
+            !!originalWindow && list.some((w) => equal(w, originalWindow)),
+        };
+      }
       const desktop = own(system());
       function activeApp() {
         // Setting a timeout on the system-wide object changes the entire
         // process. Limit individual application/element calls instead.
         function usable(app, owner) {
-          if (owner <= 0 || owner === process.pid || timeout(app, 0.04))
+          if (
+            owner <= 0 ||
+            owner === process.pid ||
+            owner === hostPid ||
+            timeout(app, 0.04)
+          )
             return null;
           const [front, hidden] = read(app, "AXFrontmost", "AXHidden");
           if (flag(front) !== true || flag(hidden) !== false) return null;
@@ -252,7 +343,8 @@ function createAdapter(lib, lookupPid = systemPid) {
         if (found) return found;
         if (!createApplication) return null;
         const owner = frontPid();
-        if (owner <= 0 || owner === process.pid) return null;
+        if (owner <= 0 || owner === process.pid || owner === hostPid)
+          return null;
         let app;
         try {
           app = own(createApplication(owner));
@@ -522,7 +614,7 @@ function createAdapter(lib, lookupPid = systemPid) {
       function surfaceEntries(kind, wanted) {
         if (!createApplication) return [];
         const owner = lookupPid(kind === "dock" ? "Dock" : "Finder");
-        if (!owner || owner === process.pid) return [];
+        if (!owner || owner === process.pid || owner === hostPid) return [];
         const app = own(createApplication(owner));
         if (timeout(app, 0.04)) return [];
         const top = copy(attribute, app, key("AXChildren"));
@@ -699,6 +791,8 @@ function createAdapter(lib, lookupPid = systemPid) {
     }
   }
   return {
+    windowState: ({ windowPid, checkGallery, signal }) =>
+      run({ windowPid, checkGallery }, false, signal),
     dockAt: ({ dockPoint, signal }) =>
       dockPoint && run({ dockPoint }, false, signal),
     dock: ({ dockPath, point, signal }) =>
@@ -715,7 +809,11 @@ if (process.platform === "darwin") {
   const lib = require("koffi").load(
     "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices",
   );
-  const adapter = createAdapter(lib);
+  const adapter = createAdapter(
+    lib,
+    systemPid,
+    process.parentPort ? Number(process.argv[2]) : process.pid,
+  );
   process.once("exit", adapter.dispose);
   Object.assign(module.exports, adapter);
 }

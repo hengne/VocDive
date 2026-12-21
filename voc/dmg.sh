@@ -2,7 +2,6 @@
 set -euo pipefail
 umask 022
 cd "$(dirname "$0")/.."
-export CSC_IDENTITY_AUTO_DISCOVERY=false
 bash voc/build.sh
 version=$(node -p 'require("./package.json").version')
 app=dist/mac-arm64/VocDive.app

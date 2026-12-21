@@ -1,7 +1,7 @@
 // Short personal memory that survives closing the conversation with ×.
 // Deliberately tiny: at most 10 one-line facts, injected into the model's
 // prompt as a few bullets, never a long document. Facts come from explicit
-// "记住…" requests and from a cheap background extraction after each reply.
+// explicit memory requests and from a cheap background extraction after each reply.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -95,7 +95,7 @@ class MemoryStore {
   }
 }
 
-// "记住：我喜欢…" / "记住我喜欢…" / "remember that …" typed or spoken.
+// A typed or spoken request to remember a preference.
 function explicitFact(text) {
   const value = String(text ?? "").trim();
   const match =

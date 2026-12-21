@@ -37,7 +37,9 @@ ArkConfig.prototype.read = async () => {
   return "offline";
 };
 const { layout } = load("controls/desktop");
-const { reviewCount } = load("controls/review");
+const reviewCount = () =>
+  JSON.parse(fs.readFileSync(path.join(tmp, "control-counts.json"), "utf8"))
+    .reviews ?? 0;
 const driver = load("native");
 const deny = () => {
   throw Error("Unexpected action");

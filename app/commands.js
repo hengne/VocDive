@@ -46,7 +46,7 @@ function registerPrograms(extra) {
   // alias so it knows the exact names the user can say.
   // Keep the model-facing list concise: bundle ids and invisible/very long
   // helper names still resolve at runtime, but only readable app names are
-  // listed so the model can reliably pick "豆包", "Chrome" and similar.
+  // listed so the model can reliably pick a localized application name.
   const readable = appNames.filter(
     (name) =>
       name.length <= 24 &&
@@ -222,7 +222,7 @@ function validate(steps) {
       const name = s.text.trim();
       const known = appNames.includes(name.toLowerCase());
       // Installed apps can also be addressed by their localized display name
-      // or English alias (for example Doubao for 豆包.app); macOS resolves
+      // or English alias. macOS resolves
       // those at launch. Reject paths, flags and prototype keys here.
       const safeAlias =
         /^[\p{L}\p{N}][\p{L}\p{N} ._+&'’()-]{0,120}$/u.test(name) &&

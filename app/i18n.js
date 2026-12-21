@@ -9,8 +9,6 @@ const korean = {
   "Share control names with the model": "모델에 컨트롤 이름 공유",
   "OpenSkydive checks targets locally. This also sends active window labels and positions with screen requests. Labels may include private text you can’t see.":
     "OpenSkydive는 기기에서 대상을 확인합니다. 이 옵션을 켜면 화면 요청과 함께 활성 창의 컨트롤 이름과 위치도 보냅니다. 화면에 보이지 않는 개인 정보가 포함될 수 있습니다.",
-  "Review this action": "작업 확인",
-  "Allow once": "한 번 허용",
   "Check the active app before continuing. Esc cancels.":
     "계속하기 전에 활성 앱을 확인하세요. Esc 키로 취소합니다.",
   Click: "클릭",
@@ -292,8 +290,6 @@ const chinese = {
   "Share control names with the model": "向模型分享控件名称",
   "OpenSkydive checks targets locally. This also sends active window labels and positions with screen requests. Labels may include private text you can’t see.":
     "OpenSkydive 在本地核对目标。启用后还会随屏幕请求发送当前窗口的控件名称和位置，标签中可能包含你看不到的私密文字。",
-  "Review this action": "确认此操作",
-  "Allow once": "允许一次",
   "Check the active app before continuing. Esc cancels.":
     "继续前请确认当前应用，按 Esc 取消。",
   Click: "点击",

@@ -1,7 +1,7 @@
 {
   "name": "vocdive-plan",
   "productName": "VocDive",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "private": true,
   "description": "A floating macOS assistant for Volcengine Ark Agent Plan.",
   "author": {
@@ -29,7 +29,8 @@
     "demo-previews": "node scripts/start.js scripts/demo-previews.js",
     "screenshots": "node scripts/start.js scripts/screenshots.js",
     "costs": "node scripts/costs.js",
-    "test:plan": "node --test voc/ark-config.test.cjs voc/plan.test.cjs test/chat-stream.test.js test/control-guard.test.js test/input-guard.test.js test/mac-controls.test.js test/bar-bounds.test.js",
+    "test:plan": "node --test voc/model-profiles.test.cjs voc/ark-config.test.cjs voc/plan.test.cjs test/chat-stream.test.js test/control-guard.test.js test/input-guard.test.js test/mac-controls.test.js test/bar-bounds.test.js",
+    "build:dev": "bash voc/build-dev.sh",
     "dmg": "bash voc/dmg.sh"
   },
   "build": {
@@ -39,6 +40,7 @@
       "assets/**",
       "!node_modules/@tesseract.js-data/eng/4.0.0/**",
       "!app/local-keys*",
+      "!app/**/{model-profiles,ark-config,preferences,profile-key-*}.json*",
       "!app/app-directory.json",
       "!app/{codex,gemini,gemini-wire,local-vision,local-services,minicpm,openrouter,providers,realtime,setup,setup-guide,speech,vercel,memory,proper-nouns,chat-completions,linux}.js"
     ],
@@ -55,9 +57,9 @@
         "\\.(pak|bin|dat|car|asar|icns)$"
       ],
       "extendInfo": {
-        "NSMicrophoneUsageDescription": "When you start voice input, VocDive streams your microphone audio to Doubao for transcription.",
+        "NSMicrophoneUsageDescription": "When you start voice input, VocDive streams your microphone audio to your selected transcription service.",
         "NSHumanReadableCopyright": "VocDive by Hengne Li <lihengne@gmail.com>. Includes OpenSkydive under the MIT License.",
-        "CFBundleGetInfoString": "VocDive 0.1.6 by Hengne Li <lihengne@gmail.com>"
+        "CFBundleGetInfoString": "VocDive 0.2.0 by Hengne Li <lihengne@gmail.com>"
       },
       "files": [
         "app/**",
@@ -66,10 +68,12 @@
         "!node_modules/@koromix/koffi-win32-*/**",
         "!node_modules/@koromix/koffi-linux-*/**",
         "!app/local-keys*",
+        "!app/**/{model-profiles,ark-config,preferences,profile-key-*}.json*",
         "!app/app-directory.json",
         "!app/{codex,gemini,gemini-wire,local-vision,local-services,minicpm,openrouter,providers,realtime,setup,setup-guide,speech,vercel,memory,proper-nouns,chat-completions,linux}.js"
       ],
-      "identity": null
+      "type": "distribution",
+      "forceCodeSigning": true
     },
     "win": {
       "target": [

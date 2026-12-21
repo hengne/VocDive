@@ -65,7 +65,35 @@ main:has(#settings[hidden]) {
 #command {
   padding: 6px 6px 6px 7px;
   gap: 5px;
-  -webkit-app-region: drag;
+}
+#command,
+header {
+  -webkit-app-region: no-drag;
+  cursor: grab;
+  touch-action: none;
+}
+body.dragging * {
+  cursor: grabbing !important;
+}
+#badge {
+  flex: none;
+  grid-template-columns: 32px;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+#buildVersion {
+  white-space: nowrap;
+  margin-right: 7px;
+  font: 600 9px/11px system-ui;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+#buildLocation {
+  overflow-wrap: anywhere;
+}
+body.collapsed #buildVersion {
+  display: none;
 }
 #grip {
   flex: none;
@@ -74,9 +102,8 @@ main:has(#settings[hidden]) {
   width: 10px;
   height: 28px;
   color: var(--muted);
-  opacity: 0.32;
+  opacity: 0.6;
   transition: opacity 0.15s ease;
-  -webkit-app-region: drag;
 }
 #grip svg {
   width: 9px;
@@ -90,7 +117,7 @@ main:has(#settings[hidden]) {
 #command .brand {
   width: 30px;
   height: 30px;
-  margin: 0 3px 0 0;
+  margin: 0;
   border-radius: 9px;
   box-shadow:
     0 3px 8px #1b4fd032,
@@ -121,9 +148,6 @@ textarea {
 input:focus,
 textarea:focus {
   border-color: var(--blue);
-}
-#command img {
-  margin: 0 3px 0 0;
 }
 #entry {
   flex: 1;
@@ -526,7 +550,7 @@ footer {
 #identity {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   margin-top: 1px;
   color: var(--muted);
   font-size: 10.5px;
@@ -596,7 +620,6 @@ footer {
   max-height: 590px;
 }
 header {
-  -webkit-app-region: drag;
   gap: 6px;
 }
 header div {
@@ -1043,7 +1066,7 @@ body.collapsed #command #go {
   padding: 2px 12px;
   font-weight: 600;
 }
-#planModel {
+.modelLine select {
   flex: 1;
   min-width: 0;
   padding: 5px 10px;
@@ -1227,4 +1250,47 @@ body.collapsed #command #stop:not([hidden]) {
 }
 #keyNote {
   overflow-wrap: anywhere;
+}
+
+.profileTools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+.profileTools b {
+  margin-right: auto;
+  font-size: 14px;
+}
+.profileTools button {
+  font-size: 12px;
+  padding: 4px 9px;
+  height: 28px;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+  border-radius: 9px;
+}
+#keyTarget {
+  word-break: break-all;
+  display: block;
+  font:
+    11px/1.35 ui-monospace,
+    monospace;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  user-select: text;
+}
+#settings .modelLine {
+  padding: 0;
+  font-size: 13px;
+}
+#settings .modelLine select {
+  max-width: 72%;
+  margin-left: auto;
+}
+#activeModel {
+  white-space: nowrap;
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

@@ -38,7 +38,8 @@ function runningApps(list) {
       !/^ +pid = \d+ .* type="Foreground"/m.test(block)
     )
       continue;
-    rows.push({ name, file, id });
+    const pid = Number(/^ +pid = (\d+) /m.exec(block)[1]);
+    rows.push({ name, file, id, pid });
   }
   return rows;
 }
@@ -60,6 +61,17 @@ function chooseApp(request, rows) {
   if (match.size > 1)
     throw Error("Multiple apps match. Use the full application name.");
   return match.values().next().value || null;
+}
+async function runningBundle(id, readBundle) {
+  const { stdout } = await run("/usr/bin/lsappinfo", ["list"], {
+    timeout: 1500,
+    maxBuffer: 4 * 1024 * 1024,
+  });
+  const matches = runningApps(stdout).filter((row) => row.id === id);
+  if (!matches.length) return null;
+  if (matches.length !== 1 || readBundle(matches[0].file) !== id)
+    throw Error("Cannot identify a single running application.");
+  return { ...matches[0], running: true };
 }
 async function resolveApplication(request, readBundle) {
   let active = [];
@@ -116,4 +128,10 @@ function canSwitch(app) {
     app.id,
   );
 }
-module.exports = { chooseApp, resolveApplication, runningApps, canSwitch };
+module.exports = {
+  runningBundle,
+  chooseApp,
+  resolveApplication,
+  runningApps,
+  canSwitch,
+};

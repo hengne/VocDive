@@ -22,13 +22,16 @@
             <circle cx="7.5" cy="13" r="1.15" />
           </svg>
         </span>
-        <img
-          class="brand"
-          src="../assets/icon.png"
-          width="28"
-          alt="VocDive"
-          title="Drag to move VocDive"
-        />
+        <span id="badge" title="Drag to move VocDive">
+          <img
+            class="brand"
+            src="../assets/icon.png"
+            width="28"
+            alt="VocDive"
+            draggable="false"
+          />
+          <small id="buildVersion"></small>
+        </span>
         <div id="entry">
           <input
             id="prompt"
@@ -129,20 +132,36 @@
         <header>
           <img src="../assets/icon.png" width="36" alt="" />
           <div>
-            <strong>VocDive Settings</strong
-            ><small>Volcengine Ark Agent Plan</small>
+            <strong>VocDive Settings</strong>
+            <small id="buildLocation"></small>
           </div>
           <button id="quitSettings" type="button" title="Quit VocDive (⌘Q)">
             Quit
           </button>
           <button id="back" type="button" aria-label="Back">Back</button>
         </header>
+        <div class="profileTools">
+          <b>Model profiles</b
+          ><button type="button" id="showProfiles">Show JSON</button
+          ><button type="button" id="reloadProfiles">Reload</button>
+        </div>
+        <label class="modelLine">Control<select id="planModel"></select></label>
+        <label class="modelLine"
+          >Voice input<select id="asrModel"></select
+        ></label>
+        <label class="modelLine"
+          >Voice output<select id="ttsModel"></select
+        ></label>
         <section id="keyPanel">
           <div class="keyHeading">
-            <label for="arkKey">Ark Agent Plan API key</label>
+            <label for="arkKey">API key</label>
             <span id="keyState">Not configured</span>
             <button type="button" id="removeKey" hidden>Remove</button>
           </div>
+          <label class="modelLine"
+            >Key for<select id="keyModel"></select
+          ></label>
+          <small id="keyTarget"></small>
           <div class="keyRow">
             <input
               id="arkKey"
@@ -161,30 +180,16 @@
           <small id="keyNote" role="status"></small>
         </section>
         <div id="generalSettings">
-          <section class="controlNote">
-            <b>Computer control</b>
-            <small
-              >Screen tasks share the main display with Ark by default. Review
-              sensitive or unfamiliar actions.</small
-            >
-          </section>
           <label class="read"
             ><input id="allDisplays" type="checkbox" />Share all displays with
-            Ark for screen tasks</label
-          >
-          <label class="modelLine"
-            >Model<select id="planModel">
-              <option value="deepseek">DeepSeek V4.1 Flash 1214</option>
-              <option value="doubao">Doubao Seed Evolving</option>
-            </select></label
+            the control model</label
           >
           <label class="read"
-            ><input id="speak" type="checkbox" />Read replies aloud with
-            Doubao</label
+            ><input id="speak" type="checkbox" />Read replies aloud</label
           >
           <small class="hint"
-            >Click the mic to stream audio to Doubao. Esc stops voice and
-            control. Your words stay off the panel.</small
+            >Voice input sends audio to the selected service. Esc stops
+            control.</small
           >
           <div class="rightsLabel">Mac permissions</div>
           <div id="rights">
@@ -197,9 +202,9 @@
             <button
               type="button"
               id="testArk"
-              title="Uses plan quota for a sample image and synthetic voice. No screen or microphone."
+              title="Uses provider quota for a sample image and synthetic voice. No screen or microphone."
             >
-              Test Ark</button
+              Test models</button
             ><span id="shortcutLabel"></span
             ><button id="save" class="primary">Apply</button>
           </footer>

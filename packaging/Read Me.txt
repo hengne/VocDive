@@ -1,78 +1,44 @@
-VocDive 0.1.6 for Mac
+VocDive 0.2.0 for Mac
 Hengne Li <lihengne@gmail.com>
 
-INSTALL
+BEFORE INSTALLING
 
-Use a Mac with Apple silicon and macOS 13 or later. Drag VocDive to the
-Applications folder, then eject the disk image. Quit any older version
-before launching this one.
+Use an Apple silicon Mac with macOS 13 or later. Verify the checksum and
+source of the download. A preview may be ad hoc signed and unnotarized.
+If macOS blocks the app, ask the distributor for a notarized version.
+Replacing a build with a different signature can invalidate permissions.
+Keep your current installation if you need to preserve its signing identity.
 
-This build has a local ad hoc signature. It has no Apple Developer ID
-signature or notarization. macOS may prevent it from opening. Confirm that
-you trust the source and verify the SHA-256 checksum against the release.
+CONNECT
 
-CONNECT TO VOLCENGINE ARK
+1. Open Settings. The built-in profiles share your Ark Agent Plan key.
+2. Select a profile under Key for, check its endpoint, and choose Save key.
+3. Select Control, Voice input and Voice output. Choose Apply.
 
-1. Open VocDive. Settings opens automatically on first launch.
-2. Paste your own Volcengine Ark Agent Plan API key in the masked field.
-3. Click Save key, then Apply. No Terminal commands are required.
+For another model, click Show JSON. Duplicate a profile in the file, give
+it a new ID, and set its URL, model, parameters and keyRef. Click Reload.
+Use a different keyRef to keep the new API key separate. Enter actual keys
+in Settings only. Never send a key to someone else or put it in JSON.
+See the English guide at https://github.com/hengne/VocDive/blob/main/MODEL-PROFILES.md
 
-To change the key, open Settings, paste the new key and click Replace.
-Remove deletes the local copy after confirmation. It does not revoke
-the key with Volcengine. Saving a key makes no network request. The
-first time you ask a question, Ark checks your credentials.
+Test models uses a sample image and synthetic speech. It can consume quota.
+It does not use the microphone or read the desktop.
 
-The app encrypts the key using macOS Keychain-backed storage. Its
-configuration lives in your user account, outside the app bundle.
-Configure each Mac separately. Never paste a key into the task field.
-Model availability and usage limits depend on your plan.
+CONTROL
 
-If you used version 0.1.0, enter your key once in Settings. VocDive no
-longer imports a key from a shell or an external helper. macOS may ask
-you to allow Keychain access again after an update.
+The microphone starts off. Typed tasks can share screenshots with the
+selected control service. The microphone streams to the selected speech
+recognition service. Voice replies use the selected synthesis service.
+Move private information out of view before sharing a display.
 
-USE THE PANEL
+Allow Screen Recording for screenshots, Accessibility for mouse and
+keyboard input, and Microphone for voice. These are macOS permissions.
+Ordinary clicks and typing run automatically. Detected sensitive actions
+ask for confirmation. Detection can miss sensitive actions. Supervise use.
 
-VocDive opens in computer control with the microphone off. Type a task or
-click the mic. Audio streams to Doubao until you stop it. Doubao reads short
-results aloud by default. Speech and replies stay off the panel even when
-muted. In Settings, choose DeepSeek or Doubao for desktop control.
+Press Esc or Stop to stop a task. Click Quit on the panel, compact strip
+or in Settings to close VocDive. You can also choose Quit VocDive in the
+menu bar or press Command-Q when VocDive is active.
 
-Screen commands share the main display with Ark by default. Settings can
-include all displays. Move private material out of view before starting.
-Dock switching uses the system pointer across displays without screenshots.
-Grant Screen Recording for screenshots, Accessibility for desktop input
-and Microphone for voice in macOS.
-
-If the panel says Set up, open Settings and select each highlighted
-permission. Enable VocDive in System Settings, then quit and reopen it.
-Check these permissions again after updating. Exact requests such as
-"Open Calculator" can launch common apps without a screenshot.
-
-Test Ark checks your saved key with a sample image and synthetic speech.
-It uses plan quota without reading your display or microphone.
-
-App switches match the local application list. Direct typed switches work
-without unlocking the API key when there is no cloud session. A VocDive
-review card is separate from a macOS permission request. Unknown actions
-and sensitive operations still need review.
-
-Say "Switch to the browser" to bring your default browser forward.
-Name Safari, Edge, Firefox or Chrome to select a specific browser.
-Voice stays connected during action review. VocDive sends silence while
-the card is visible. If you do nothing, the action is cancelled.
-
-Common navigation and scrolling can run automatically. Check the target
-before approving sensitive actions such as sending, paying, deleting,
-typing or clicking unfamiliar controls.
-
-STOP OR QUIT
-
-Stop or Esc during a task stops voice and control. VocDive stays open.
-Click Quit in the panel, collapsed strip or Settings to exit. You can
-also choose Quit VocDive in the menu bar or press Command-Q when focused.
-To show the panel again, click the Dock icon, choose Show VocDive in the
-menu bar or press Control-Option-Space.
-
-Built on OpenSkydive. The app includes its MIT license and attribution.
+Built on OpenSkydive. The MIT license and attribution are included.
 https://github.com/hengne/VocDive

@@ -1,4 +1,4 @@
-// Ark computer control with Doubao streaming ASR. Keep transcripts in session memory.
+// Chat Completions computer control with Doubao streaming ASR. Keep transcripts in session memory.
 const { tool, validate } = require("./commands");
 const { readMessage } = require("./chat-stream");
 const plan = require("./plan");
@@ -10,6 +10,13 @@ const props = desktop.parameters.properties.steps.items.properties;
 props.action.enum = props.action.enum.filter(
   (a) => !["quit", "record", "copy_region"].includes(a),
 );
+// The model can flag consequences visible only in pixels. It cannot clear
+// an independent local signal or supply a confirmation.
+props.sensitive = {
+  type: "boolean",
+  description:
+    "Set true for an action that sends, pays, transfers, deletes, purchases, submits or shares. Omit for routine desktop input.",
+};
 delete props.ref;
 delete props.seconds;
 desktop.description =
@@ -44,18 +51,21 @@ class DeepSeek {
     this.key = key;
     this.request = request;
 
-    this.endpoint = plan.CHAT;
+    this.endpoint = callbacks.profile?.url ?? plan.CHAT;
 
     this.rate = 16000;
     this.mode = callbacks.mode || "chat";
-    this.model = plan.selectModel(this.mode, callbacks.modelId || "deepseek");
+    this.model =
+      callbacks.profile?.model ??
+      plan.selectModel(this.mode, callbacks.modelId || "deepseek");
     this.label = this.model;
     this.history = [];
     this.turn = null;
-    if (!key) throw Error("An Ark Agent Plan key is required.");
+    if (!key) throw Error("An API key is required for this control profile.");
     if (callbacks.asrKey) {
       this.asr = new DoubaoAsr({
         key: callbacks.asrKey,
+        profile: callbacks.asrProfile,
         recover: true,
         hotwords: callbacks.hotwords,
         onInterim: () => {},
@@ -68,7 +78,7 @@ class DeepSeek {
   }
   async voiceReady() {
     if (!this.asr)
-      throw Error("Doubao speech recognition key is missing for voice.");
+      throw Error("Save a key for the transcription profile in Settings.");
     await this.asr.connect();
   }
   audio(bytes) {
@@ -78,11 +88,25 @@ class DeepSeek {
     this.asr?.push(data);
   }
   spokenText(text) {
-    const value = String(text ?? "").trim();
+    let value = String(text ?? "").trim();
     if (!value || this.closed) return;
+    // A pause between "Quit" and the app name can yield two ASR finals.
+    // Hold only an incomplete exit verb. Never dispatch it as a screen task.
+    const prefix = this.pendingExit;
+    if (this.turn || prefix) this.interrupt();
+    if (this.mode === "act" && this.exitPrefix?.(value)) {
+      this.pendingExit = value.replace(/[。.,，!！]+$/u, "");
+      this.exitTimer = setTimeout(() => {
+        const fragment = this.pendingExit;
+        this.pendingExit = null;
+        if (fragment && !this.closed)
+          this.ask(fragment, true).catch((e) => this.fail(e.message));
+      }, 1600);
+      return;
+    }
+    if (prefix) value = prefix + " " + value;
     this.heard?.(value);
-    if (this.turn) this.interrupt();
-    this.ask(value).catch((e) => this.fail(e.message));
+    this.ask(value, true).catch((e) => this.fail(e.message));
   }
   systemPrompt() {
     return plan.prompt(this.mode);
@@ -101,7 +125,8 @@ class DeepSeek {
     if (turn.signal.aborted || this.turn !== turn) return null;
     return { url, hint };
   }
-  async ask(text) {
+  async ask(text, spoken = false) {
+    this.clearExit();
     if (this.closed) return;
     this.turn?.abort();
     const turn = (this.turn = new AbortController());
@@ -111,11 +136,18 @@ class DeepSeek {
       this.arm?.();
       this.prepare?.();
       if (this.mode === "act" && this.launchOnly) {
-        const outcome = await this.launchOnly(text, turn.signal);
+        const outcome = await this.launchOnly(text, turn.signal, spoken);
         if (!current()) return;
         if (outcome) {
           this.turn = null;
-          this.done(outcome);
+          if (outcome.paused)
+            this.done(
+              /[一-鿿]/u.test(text)
+                ? "没有听清要退出哪个应用，已停止操作。"
+                : outcome.paused,
+              outcome.paused,
+            );
+          else this.done(outcome);
           return;
         }
       }
@@ -173,17 +205,19 @@ class DeepSeek {
                   tool_choice: "auto",
                 }
               : {}),
-            ...(this.model === plan.models.auto
-              ? {}
-              : { thinking: { type: "disabled" } }),
+            ...(this.profile
+              ? this.profile.params
+              : this.model === plan.models.auto
+                ? {}
+                : { thinking: { type: "disabled" } }),
           }),
         });
         if (!res.ok)
           throw Error(
             {
-              401: "Check your Ark Agent Plan key.",
-              402: "Check your Ark subscription quota.",
-              429: "Ark rate limit reached. Try again later.",
+              401: "Check the selected model API key.",
+              402: "Check your provider quota.",
+              429: "Model rate limit reached. Try again later.",
             }[res.status] || this.model + " request failed. HTTP " + res.status,
           );
         const message = await readMessage(
@@ -239,7 +273,7 @@ class DeepSeek {
           result = await this.act(steps);
         } catch (e) {
           if (!current()) return;
-          if (e.code === "MAC_ACCESS") throw e;
+          if (e.code === "MAC_ACCESS" || e.code === "REVIEW_STOP") throw e;
           if (/You took control|Cancelled|Action cancelled/.test(e.message)) {
             this.turn = null;
             this.cancel?.();
@@ -281,12 +315,18 @@ class DeepSeek {
       this.fail(e.message);
     }
   }
+  clearExit() {
+    clearTimeout(this.exitTimer);
+    this.pendingExit = null;
+  }
   interrupt() {
+    this.clearExit();
     this.turn?.abort();
     this.turn = null;
     this.cancel?.();
   }
   close() {
+    this.clearExit();
     this.closed = true;
     this.turn?.abort();
     this.turn = null;

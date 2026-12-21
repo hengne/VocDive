@@ -9,7 +9,7 @@
 //    Doubao streaming ASR's 100-token corpus.context hotword budget, ordered
 //    by importance (Muse first) so the truncated tail never drops key words.
 // 3. fixProperNouns(): hard post-recognition replacements for confusions the
-//    hotwords cannot fix reliably (Music -> Muse, 淘宝 -> 豆包, ...).
+//    hotwords cannot fix reliably (Music -> Muse, for example).
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -44,7 +44,7 @@ const corrections = [
   [/\byou\s+tube\b/gi, "YouTube"],
   [/\bwork\s+buddy\b/gi, "WorkBuddy"],
   [/(?:非书|飞叔|飞输|非叔)/gu, "飞书"],
-  // “引导弹窗/引导窗口” is often heard as “樱桃弹窗” or similar.
+  // Correct a recurring Mandarin misrecognition of the onboarding dialog.
   [
     /(?:樱桃|櫻桃|婴桃|缨桃|英桃|隐导|引道|迎岛)\s*(弹窗|弹框|窗口|窗)/gu,
     "引导$1",
@@ -224,7 +224,7 @@ function scanAppDirectory({ roots = defaultRoots() } = {}) {
       let isBundle = false;
       if (entry.name.endsWith(".app")) {
         try {
-          // Safari.app is a symlink; aliases such as 豆包浏览器.app are not
+          // Safari.app is a symlink; localized aliases are not
           // bundles and are ignored.
           isBundle = fs.statSync(full).isDirectory();
         } catch {}
@@ -284,7 +284,7 @@ function scanAppDirectory({ roots = defaultRoots() } = {}) {
     }
   };
   for (const [dir, depth] of roots) scan(dir, depth);
-  // Apply spoken aliases (剪映, 飞书, 谷歌浏览器, ...) to matching bundles.
+  // Apply localized spoken aliases to matching bundles.
   for (const app of apps) {
     const extra =
       EXTRA_ALIASES[app.name.toLowerCase()] ||

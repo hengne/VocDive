@@ -34,16 +34,59 @@ const {
   appTarget,
   browserShortcut,
 } = require("./commands");
-const { resolveApplication, canSwitch } = require("./mac-apps");
+const { resolveApplication, canSwitch, runningBundle } = require("./mac-apps");
+const {
+  excelId,
+  excelRequest,
+  windowRequest,
+  uncertainExit,
+  exitPrefix,
+  workbookRequest,
+  executeWindow,
+  supportsWindowCommands,
+} = require("./mac-window-command");
 const { DeepSeek } = require("./deepseek");
 const plan = require("./plan");
-const { ArkConfig } = require("./ark-config");
+const { Profiles } = require("./model-profiles");
+let profiles,
+  asrId = "doubao-asr",
+  ttsId = "doubao-tts";
+function selectProfiles() {
+  modelId = profiles.select(modelId, "chat-completions");
+  asrId = profiles.select(asrId, "doubao-asr");
+  ttsId = profiles.select(ttsId, "doubao-tts");
+  credentials = profiles.vault(profiles.get(modelId));
+}
+function configured() {
+  return !profiles.error && credentials.hasKey();
+}
+async function profileKeys(chatId, voiceId, speechId, checkAll = false) {
+  if (profiles.error) throw Error(profiles.error);
+  const chat = profiles.get(chatId, "chat-completions");
+  const asr = profiles.get(voiceId, "doubao-asr");
+  const tts = profiles.get(speechId, "doubao-tts");
+  const cache = new Map();
+  async function read(p, needed) {
+    const vault = profiles.vault(p);
+    if (!needed && !vault.hasKey()) return undefined;
+    if (!cache.has(vault.file)) cache.set(vault.file, vault.read());
+    return cache.get(vault.file);
+  }
+  return {
+    chat,
+    asr,
+    tts,
+    key: await read(chat, true),
+    asrKey: await read(asr, checkAll),
+    ttsKey: checkAll || speaker ? await read(tts, checkAll) : undefined,
+  };
+}
 let credentials,
   editingKey = false;
 const { permissions, requestMicrophone } = require("./permissions");
-const { compact, BarBounds } = require("./bar-bounds");
+const { compact, BarBounds, dragPosition } = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
-const { Guard, needsReview } = require("./controls/guard");
+const { Guard, isRoutineLaunch } = require("./controls/guard");
 const {
   layout: desktopLayout,
   pointFor,
@@ -51,12 +94,8 @@ const {
   dockSwitch,
 } = require("./controls/desktop");
 const { platformAccess } = require("./controls/platform");
-const {
-  approve,
-  patchMatches,
-  reviewing,
-  reviewCount,
-} = require("./controls/review");
+const { patchMatches } = require("./controls/frame-check");
+let confirmingSensitive = false;
 const {
   pointerMode,
   movedDuringAction,
@@ -90,12 +129,23 @@ async function readAnswer(message) {
   watchEscape();
   ui("speaking");
   try {
-    const pcm = await plan.speak(message, live.key, token.signal);
+    if (!live?.ttsKey) {
+      quiet();
+      status("Save a key for the voice profile or disable spoken replies.");
+      return;
+    }
+    const pcm = await plan.speak(
+      message,
+      live.ttsKey,
+      token.signal,
+      undefined,
+      live.ttsProfile,
+    );
     if (!token.signal.aborted) ui("pcm", pcm);
   } catch {
     if (!token.signal.aborted) {
       quiet();
-      status("Speech failed. Check your plan quota or reply length.");
+      status("Speech failed. Check the voice profile or provider quota.");
     }
   }
 }
@@ -123,6 +173,14 @@ let config = {},
   configPath,
   shortcut;
 let speaking = false;
+const buildVersion = app.isPackaged
+  ? app.getVersion()
+  : require("../package.json").version;
+const buildNumber =
+  mac && app.isPackaged
+    ? readPlist(path.resolve(path.dirname(app.getPath("exe")), "../Info.plist"))
+        ?.CFBundleVersion
+    : null;
 function updateIndicator() {
   if (!tray || tray.isDestroyed()) return;
   const state = speaking
@@ -132,7 +190,8 @@ function updateIndicator() {
       : voice
         ? "Listening"
         : "Ready";
-  const title = "VocDive" + (state === "Ready" ? "" : " · " + state);
+  const title =
+    `VocDive ${buildVersion}` + (state === "Ready" ? "" : " · " + state);
   tray.setToolTip(title);
   if (mac) tray.setTitle(title);
 }
@@ -161,11 +220,39 @@ ipcMain.handle("selectDisplay", (event, id) => {
     throw Error("Display unavailable.");
   selectedDisplay = id;
 });
+// Process-level counters only. Never record phrases, window names, model
+// arguments, screen contents or credentials. This lets the installed build
+// distinguish a local command from a review before any OS input is sent.
+const counters = {
+  version: buildVersion,
+  buildNumber,
+  localNewWorkbook: 0,
+  localClose: 0,
+  localQuit: 0,
+  localVoiceQuit: 0,
+  unclearExit: 0,
+  keysSent: 0,
+  verified: 0,
+  modelActions: 0,
+  reviews: 0,
+  allowed: 0,
+  reviewStops: 0,
+};
+function countControl(field) {
+  if (field) counters[field]++;
+  try {
+    fs.writeFileSync(
+      path.join(app.getPath("userData"), "control-counts.json"),
+      JSON.stringify(counters),
+      { mode: 0o600 },
+    );
+  } catch {
+    /* Diagnostics must not change whether a command executes. */
+  }
+}
 const guard = new Guard({
   resolveSwitch: mac ? verifiedSwitch : null,
   pointerOnly: mac,
-  trusted: false,
-  reviewAll: false,
   access: platformAccess(),
   bounds: () => {
     if (
@@ -182,21 +269,53 @@ const guard = new Guard({
   },
   showLabel: mark,
   read: () => media("frame"),
-  approve: (proposal) => approve(proposal, tr),
+  instruction: () => lastCommand,
+  confirmSensitive: async ({ risk, signal }) => {
+    if (signal.aborted || confirmingSensitive) return false;
+    confirmingSensitive = true;
+    countControl("reviews");
+    try {
+      const { response } = await dialog.showMessageBox({
+        type: "warning",
+        buttons: ["Cancel", "Proceed"],
+        defaultId: 0,
+        cancelId: 0,
+        message: "Confirm sensitive action",
+        detail: risk,
+        signal,
+      });
+      if (response !== 1 || signal.aborted) return false;
+      countControl("allowed");
+      return true;
+    } finally {
+      confirmingSensitive = false;
+    }
+  },
   patchMatches,
 });
 const permissionState = () =>
   permissions(process.platform, systemPreferences, driver.hypr);
 function settings() {
   return {
+    version: buildVersion,
+    buildNumber,
+    bundlePath: !app.isPackaged
+      ? "Local development"
+      : mac
+        ? path.resolve(path.dirname(app.getPath("exe")), "../..")
+        : app.getPath("exe"),
     mode,
     speaker,
     modelId,
+    asrId,
+    ttsId,
+    profiles: profiles.describe(),
+    profileError: profiles.error,
     allDisplays: config.allDisplays === true,
-    model: plan.models[modelId],
+    model: profiles.get(modelId).model,
     shortcut,
     permissions: permissionState(),
-    onboarded: credentials.hasKey(),
+    onboarded: configured(),
   };
 }
 let quitting = false;
@@ -272,7 +391,37 @@ ipcMain.on("speechEnded", (event) => {
   updateIndicator();
 });
 ipcMain.handle("settings", settings);
-ipcMain.handle("arkKey", async (event, action, value) => {
+ipcMain.handle("profiles", (event, action) => {
+  if (
+    !bar ||
+    event.sender !== bar.webContents ||
+    event.senderFrame !== bar.webContents.mainFrame ||
+    !showingSettings ||
+    editingKey ||
+    arkCheck ||
+    busy ||
+    voice
+  )
+    return { error: "Open Settings and stop active tasks first." };
+  try {
+    if (action === "show") {
+      shell.showItemInFolder(profiles.reveal());
+      return { ok: true };
+    }
+    if (action !== "reload") return { error: "Invalid profile request." };
+    profiles.reload();
+    stop();
+    selectProfiles();
+    savePreferences();
+    return { settings: settings() };
+  } catch (e) {
+    return {
+      error:
+        action === "reload" ? e.message : "Could not open the profile folder.",
+    };
+  }
+});
+ipcMain.handle("arkKey", async (event, action, value, id = modelId) => {
   if (
     !bar ||
     bar.isDestroyed() ||
@@ -285,6 +434,8 @@ ipcMain.handle("arkKey", async (event, action, value) => {
     return { error: "Open Settings and try again." };
   editingKey = true;
   try {
+    const entry = profiles.get(id);
+    const vault = profiles.vault(entry);
     if (action === "remove") {
       const decision = await dialog.showMessageBox(bar, {
         type: "question",
@@ -293,13 +444,13 @@ ipcMain.handle("arkKey", async (event, action, value) => {
         cancelId: 0,
         message: "Remove the saved API key from this Mac?",
         detail:
-          "This ends the current session. Your key stays active in your Ark account.",
+          "All profiles sharing this credential will lose access. Your provider key remains active.",
       });
       if (decision.response !== 1) return { cancelled: true };
     }
     stop();
-    if (action === "remove") credentials.remove();
-    else await credentials.save(value);
+    if (action === "remove") vault.remove();
+    else await vault.save(value);
     return { settings: settings() };
   } catch (error) {
     return { error: error.message };
@@ -314,10 +465,17 @@ ipcMain.handle("options", (event, opts) => {
     typeof opts.speaker !== "boolean"
   )
     throw Error("Invalid settings.");
-  plan.selectModel(opts.mode, opts.modelId);
+  const chat = profiles.get(opts.modelId, "chat-completions");
+  profiles.get(opts.asrId ?? asrId, "doubao-asr");
+  profiles.get(opts.ttsId ?? ttsId, "doubao-tts");
+  if (profiles.error || !profiles.vault(chat).hasKey())
+    throw Error("Save a key for the model first.");
   stop();
 
   modelId = opts.modelId;
+  asrId = opts.asrId ?? asrId;
+  ttsId = opts.ttsId ?? ttsId;
+  selectProfiles();
   speaker = opts.speaker;
   config.allDisplays = mac && opts.allDisplays === true;
   geometry = JSON.stringify(view());
@@ -325,33 +483,36 @@ ipcMain.handle("options", (event, opts) => {
   return settings();
 });
 let arkCheck;
-ipcMain.handle("testArk", async (event, id) => {
-  if (
-    event.sender !== bar.webContents ||
-    event.senderFrame !== bar.webContents.mainFrame ||
-    !showingSettings ||
-    editingKey ||
-    busy ||
-    voice ||
-    arkCheck ||
-    !["deepseek", "doubao"].includes(id)
-  )
-    return "Close the current task and try again.";
-  const controller = (arkCheck = new AbortController());
-  try {
-    const key = await credentials.read();
-    if (controller.signal.aborted) return "Test stopped.";
-    return await require("./ark-check").checkArk(
-      key,
-      id,
-      AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
-    );
-  } catch {
-    return "Cannot read the saved key. Check Keychain access.";
-  } finally {
-    if (arkCheck === controller) arkCheck = null;
-  }
-});
+ipcMain.handle(
+  "testArk",
+  async (event, id, voiceId = asrId, speechId = ttsId) => {
+    if (
+      event.sender !== bar.webContents ||
+      event.senderFrame !== bar.webContents.mainFrame ||
+      !showingSettings ||
+      editingKey ||
+      busy ||
+      voice ||
+      arkCheck
+    )
+      return "Close the current task and try again.";
+    const controller = (arkCheck = new AbortController());
+    try {
+      const selected = await profileKeys(id, voiceId, speechId, true);
+      if (controller.signal.aborted) return "Test stopped.";
+      return await require("./ark-check").checkArk(
+        selected.key,
+        id,
+        AbortSignal.any([controller.signal, AbortSignal.timeout(45000)]),
+        selected,
+      );
+    } catch {
+      return "Check the saved keys for all three profiles.";
+    } finally {
+      if (arkCheck === controller) arkCheck = null;
+    }
+  },
+);
 const openMicrophone = () =>
   shell.openExternal(
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
@@ -401,15 +562,49 @@ function position(height) {
   // dragged the bar so resizes keep it there instead of snapping back.
   const current = positioned ? bar.getBounds() : null;
   positioned = true;
+  const display = current ? screen.getDisplayMatching(current) : primary();
   bar.setBounds(
-    layout.place(primary().workArea, current, height, showingSettings),
+    layout.place(display.workArea, current, height, showingSettings),
   );
 }
+let miniMoved = false;
+let grab = null;
+ipcMain.on("barDrag", (event, phase, x, y) => {
+  if (
+    !bar ||
+    bar.isDestroyed() ||
+    event.sender !== bar.webContents ||
+    event.senderFrame !== bar.webContents.mainFrame
+  )
+    return;
+  if (phase === "end") {
+    grab = null;
+    return;
+  }
+  if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return;
+  const bounds = bar.getBounds();
+  if (phase === "start") {
+    grab = { x: x - bounds.x, y: y - bounds.y };
+    return;
+  }
+  if (phase !== "move" || !grab) return;
+  const point = { x, y };
+  const area = screen.getDisplayNearestPoint(point).workArea;
+  const next = dragPosition(area, bounds, point, grab);
+  if (next.x === bounds.x && next.y === bounds.y) return;
+  bar.setPosition(next.x, next.y, false);
+  if (collapsed) miniMoved = true;
+});
 function placeCollapsed(height) {
   const b = bar.getBounds();
   const area = screen.getDisplayMatching(b).workArea;
   const width = 218;
   const h = Math.max(44, Math.ceil(height));
+  if (miniMoved) {
+    const pos = dragPosition(area, { width, height: h }, b, { x: 0, y: 0 });
+    bar.setBounds({ ...pos, width, height: h });
+    return;
+  }
   bar.setBounds({
     x: area.x + area.width - width - 10,
     y: Math.max(area.y + 8, Math.min(b.y, area.y + area.height - h - 8)),
@@ -421,6 +616,7 @@ function setCollapsed(on) {
   if (!bar || bar.isDestroyed() || collapsed === on) return;
   const b = bar.getBounds();
   if (on) {
+    miniMoved = false;
     expandedBounds = b;
     collapsed = true;
     placeCollapsed(56);
@@ -429,7 +625,7 @@ function setCollapsed(on) {
     const restore = expandedBounds;
     expandedBounds = null;
     if (restore) {
-      bar.setBounds(restore);
+      if (!miniMoved) bar.setBounds(restore);
       position(restore.height);
     } else position(b.height);
   }
@@ -447,6 +643,8 @@ function setBarOpacity(value) {
 function savePreferences() {
   config = {
     modelId,
+    asrId,
+    ttsId,
     speaker,
     allDisplays: config.allDisplays === true,
     barOpacity: barOpacityValue,
@@ -525,7 +723,7 @@ function stop(message = "") {
   ui("reset");
   status(message);
 }
-function finish(message) {
+function finish(message, notice = "") {
   const unverified = guard.unverified;
   if (unverified) {
     message = tr("No visible change. Check the result before continuing.");
@@ -535,7 +733,7 @@ function finish(message) {
   visibility?.restore();
   disarm();
   busy = false;
-  status(message === "Action cancelled" ? message : "");
+  status(notice || (message === "Action cancelled" ? message : ""));
   ui("busy", false);
   readAnswer(message);
   ui("releaseDisplays");
@@ -741,7 +939,7 @@ function installedPath(target) {
 }
 async function verifiedSwitch(step) {
   if (step.action === "open") {
-    if (!needsReview(step)) return null;
+    if (isRoutineLaunch(step)) return null;
     const app = await resolveApplication(step.text, bundleIdOf);
     return canSwitch(app) ? app : null;
   }
@@ -843,7 +1041,7 @@ async function openProgram(name, signal) {
       return { bundleId: bundleIdOf(target) };
     } catch {
       // Some apps are installed under an English bundle name but show a
-      // localized name (Lark.app is “飞书” in Chinese). Ask Spotlight for the
+      // localized name. Ask Spotlight for the
       // app whose display name matches, then open its bundle path directly.
       try {
         const escaped = target.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -871,9 +1069,10 @@ async function openProgram(name, signal) {
 let executing;
 async function act(steps, localOnly = false) {
   validate(steps);
-  if (executing === epoch || reviewing())
+  if (executing === epoch || confirmingSensitive)
     throw Error("Paused · Another action is pending.");
   const token = (executing = epoch);
+  const reviews = counters.reviews;
   try {
     return await execute(steps, localOnly);
   } catch (e) {
@@ -890,6 +1089,12 @@ async function act(steps, localOnly = false) {
           ? "missing"
           : "blocked";
       notifyStuck(reason, steps.at(-1));
+    }
+    // Once the user reviewed this action, do not let the model propose
+    // it again on stale evidence. Surface the local failure and stop.
+    if (counters.reviews !== reviews && !/cancelled/i.test(e.message)) {
+      countControl("reviewStops");
+      e.code = "REVIEW_STOP";
     }
     throw e;
   } finally {
@@ -1137,18 +1342,100 @@ async function execute(steps, localOnly) {
 
 // Local switches and browser shortcuts do not need an Ark client. The
 // command handler uses the guard signal until a cloud turn exists.
-async function directControl(text, signal) {
+async function directControl(text, signal, spoken = false) {
   if (!mac) return null;
   signal.throwIfAborted();
+  const request = workbookRequest(text) || windowRequest(text, spoken);
+  if (!request && uncertainExit(text)) {
+    countControl("unclearExit");
+    return {
+      paused: "Exit request unclear. No input sent. Name the app and action.",
+    };
+  }
+  if (spoken && request?.kind === "quit") countControl("localVoiceQuit");
+  if (
+    request?.kind === "newWorkbook" &&
+    request.foregroundOnly &&
+    (await frontAppId()) !== excelId
+  )
+    return null;
+  if (request) {
+    countControl(
+      request.kind === "newWorkbook"
+        ? "localNewWorkbook"
+        : request.kind === "quit"
+          ? "localQuit"
+          : "localClose",
+    );
+    const id = request.id || (await frontAppId());
+    signal.throwIfAborted();
+    if (!supportsWindowCommands(id))
+      throw Error("Name the document app to close. No keys sent.");
+    if (!systemPreferences.isTrustedAccessibilityClient(false))
+      throw Error("Enable Accessibility to control other apps.");
+    busy = true;
+    ui("busy", true);
+    watchEscape();
+    status("");
+    const access = platformAccess();
+    try {
+      const outcome = await executeWindow(
+        {
+          ...request,
+          id,
+          foregroundOnly: request.foregroundOnly || !request.id,
+        },
+        {
+          running: () => runningBundle(id, bundleIdOf),
+          activate: async (target) => {
+            const launch = await switchMac(target.file, signal, target);
+            if (!(await settleLaunch(launch)))
+              throw Error("Cannot bring the requested app to the front.");
+          },
+          inspect: (windowPid) =>
+            access.run("windowState", {
+              windowPid,
+              checkGallery: request.kind === "newWorkbook",
+            }),
+          inputHeld: () => driver.inputHeld(),
+          press: async (chord) => {
+            if ((await frontAppId()) !== id || driver.inputHeld())
+              throw Error("The target lost focus. No keys sent.");
+            signal.throwIfAborted();
+            driver.press(chord);
+            countControl("keysSent");
+          },
+          signal,
+          delay,
+        },
+      );
+      if (outcome === "absent")
+        throw Error("The requested app is not running.");
+      if (outcome === "noWindow") throw Error("There is no window to close.");
+      countControl("verified");
+      if (outcome === "created")
+        return /[一-鿿]/u.test(text)
+          ? "已新建空白工作簿。"
+          : "Blank workbook created.";
+      if (/[\u3400-\u9fff]/u.test(text))
+        return outcome === "quit" ? "已退出。" : "窗口已关闭。";
+      return outcome === "quit" ? "Application closed." : "Window closed.";
+    } finally {
+      access.close();
+    }
+  }
+  const excel = excelRequest(text);
   const step = launchRequest(text);
   let match = null;
-  if (!step || needsReview(step)) {
-    const name = requestedApp(text);
+  if (!step || !isRoutineLaunch(step)) {
+    const name = excel === "focus" ? "Microsoft Excel" : requestedApp(text);
     if (name) {
       match = await resolveApplication(name, bundleIdOf);
       signal.throwIfAborted();
     }
   }
+  if (excel === "focus" && match?.id !== excelId)
+    throw Error("Cannot identify Microsoft Excel.");
   if (!step && !match) {
     const current = await frontAppId();
     signal.throwIfAborted();
@@ -1161,7 +1448,7 @@ async function directControl(text, signal) {
     await driver.press(chord);
     return /[\u3400-\u9fff]/u.test(text) ? "好了。" : "Done.";
   }
-  if (step && needsReview(step) && !match?.running) return null;
+  if (step && !isRoutineLaunch(step) && !match?.running) return null;
   if (match && !canSwitch(match) && !match.file.startsWith("/Applications/"))
     return null;
   if (match?.id === "local.vocdive.plan.desktop") return null;
@@ -1180,14 +1467,18 @@ async function directControl(text, signal) {
 async function connect(token) {
   clearTimeout(idleTimer);
   if (live) return live;
-  const key = await credentials.read();
+  const selected = await profileKeys(modelId, asrId, ttsId);
   if (token !== epoch || editingKey) return null;
   if (live) return live;
-  const client = new DeepSeek(key, {
+  const client = new DeepSeek(selected.key, {
     mode,
     modelId,
-    asrKey: key,
-    acceptSpeech: () => !reviewing() && client === live && voice,
+    profile: selected.chat,
+    asrKey: selected.asrKey,
+    asrProfile: selected.asr,
+    ttsKey: selected.ttsKey,
+    ttsProfile: selected.tts,
+    acceptSpeech: () => !confirmingSensitive && client === live && voice,
     cancel,
     arm: () => {
       quiet();
@@ -1197,8 +1488,9 @@ async function connect(token) {
       lastCommand = text;
       clearStuck();
     },
-    launchOnly: (text, signal) =>
-      client === live ? directControl(text, signal) : null,
+    exitPrefix: mac ? exitPrefix : null,
+    launchOnly: (text, signal, spoken) =>
+      client === live ? directControl(text, signal, spoken) : null,
     observe: (frame) => guard.observe(frame, false),
     act: (steps) => {
       if (mode !== "act" || client !== live) throw Error("Cancelled");
@@ -1212,6 +1504,7 @@ async function connect(token) {
           { code: "MAC_ACCESS" },
         );
       }
+      countControl("modelActions");
       return act(steps, false);
     },
     done: finish,
@@ -1235,7 +1528,7 @@ async function connect(token) {
       status("");
     },
     frame: async () => {
-      if (client !== live || reviewing()) return "";
+      if (client !== live || confirmingSensitive) return "";
       const token = epoch;
       if (mac && systemPreferences.getMediaAccessStatus("screen") !== "granted")
         throw Error("Enable Screen Recording to see your display.");
@@ -1248,7 +1541,7 @@ async function connect(token) {
           "Screen capture failed. Check Screen Recording and reopen VocDive.",
         );
       }
-      return token === epoch && !reviewing() ? frame : "";
+      return token === epoch && !confirmingSensitive ? frame : "";
     },
   });
   live = client;
@@ -1293,7 +1586,7 @@ ipcMain.on("takeover", () => {
   status(tr("Paused. You can take over manually."));
 });
 ipcMain.on("retry", async () => {
-  if (busy || reviewing()) return;
+  if (busy || confirmingSensitive) return;
   clearStuck();
   if (!lastCommand) return;
   const client = live;
@@ -1316,10 +1609,10 @@ ipcMain.on("hide", () => {
   stop();
   if (!bar.isDestroyed()) bar.hide();
 });
-const reviewSilence = Buffer.alloc(640);
+const sensitiveSilence = Buffer.alloc(640);
 ipcMain.on("audio", (event, bytes) => {
   if (voice && event.sender === bar?.webContents)
-    live?.audio(reviewing() ? reviewSilence : bytes);
+    live?.audio(confirmingSensitive ? sensitiveSilence : bytes);
 });
 let confirmingMic = false;
 ipcMain.handle("voice", async (event, automatic = false) => {
@@ -1331,7 +1624,7 @@ ipcMain.handle("voice", async (event, automatic = false) => {
     automatic ||
     editingKey ||
     showingSettings ||
-    !credentials.hasKey() ||
+    !configured() ||
     confirmingMic
   )
     return;
@@ -1375,8 +1668,8 @@ ipcMain.on("command", async (event, input) => {
     input.length > 8000 ||
     editingKey ||
     showingSettings ||
-    !credentials.hasKey() ||
-    reviewing()
+    !configured() ||
+    confirmingSensitive
   )
     return;
   lastCommand = input;
@@ -1396,7 +1689,7 @@ ipcMain.on("command", async (event, input) => {
       if (token !== epoch) return;
       // No Keychain read or cloud speech just to acknowledge a local text
       // command. An existing voice session still handles its own feedback.
-      if (result) return finish("");
+      if (result) return finish("", result.paused);
     }
     const client = await connect(token);
     if (client && token === epoch) await client.ask(input);
@@ -1444,7 +1737,7 @@ function cleanup() {
 }
 // Add every installed macOS app to the "open" command at launch, together
 // with its bundle display name, English/localized aliases and bundle ID, so
-// names like “豆包”, “Doubao”, “飞书” or “Lark” all resolve to the right app.
+// localized names and English aliases resolve to the same application.
 function readPlist(file, forcePlutil = false) {
   try {
     const buf = fs.readFileSync(file);
@@ -1469,19 +1762,22 @@ else
       credits:
         "Hengne Li <lihengne@gmail.com>\nBased on OpenSkydive (MIT License).",
     });
-    credentials = new ArkConfig(app.getPath("userData"), safeStorage);
+    countControl();
+    profiles = new Profiles(app.getPath("userData"), safeStorage);
     configPath = path.join(app.getPath("userData"), "preferences.json");
     try {
       const saved = JSON.parse(fs.readFileSync(configPath, "utf8"));
       config.allDisplays = mac && saved.allDisplays === true;
       if (typeof saved.speaker === "boolean") speaker = saved.speaker;
-      if (["deepseek", "doubao"].includes(saved.modelId))
-        modelId = saved.modelId;
+      modelId = saved.modelId ?? modelId;
+      asrId = saved.asrId ?? asrId;
+      ttsId = saved.ttsId ?? ttsId;
       if (Number.isFinite(saved.barOpacity))
         config.barOpacity = saved.barOpacity;
     } catch {
       // First run or unreadable preferences. The encrypted key is separate.
     }
+    selectProfiles();
     session.defaultSession.setPermissionRequestHandler(
       (wc, permission, callback, details) => {
         callback(
@@ -1529,6 +1825,9 @@ else
     bar = windowFor("bar", {
       ...compact,
       ...(mac ? { type: "panel" } : {}),
+    });
+    bar.on("hide", () => {
+      grab = null;
     });
     visibility = new Visibility(bar);
     barOpacityValue =

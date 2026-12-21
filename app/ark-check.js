@@ -6,21 +6,24 @@ const plan = require("./plan");
 const { DeepSeek } = require("./deepseek");
 const { DoubaoAsr } = require("./doubao-asr");
 
-async function checkArk(key, modelId, signal) {
+async function checkArk(key, modelId, signal, selected = {}) {
   let stage = "Doubao speech synthesis",
     speech,
     vision;
   try {
     const pcm = await plan.speak(
       "请读出蓝色按钮上的编号，不要点击任何按钮。",
-      key,
+      selected.ttsKey ?? key,
       signal,
+      undefined,
+      selected.tts,
     );
     signal.throwIfAborted();
     stage = "Doubao speech recognition";
     let input, error, answer;
     speech = new DoubaoAsr({
-      key,
+      key: selected.asrKey ?? key,
+      profile: selected.asr,
       onFinal: (s) => (input = s),
       onError: (e) => (error = e),
     });
@@ -38,6 +41,7 @@ async function checkArk(key, modelId, signal) {
     vision = new DeepSeek(key, {
       mode: "act",
       modelId,
+      profile: selected.chat,
       frame: () =>
         "data:image/jpeg;base64," +
         fs

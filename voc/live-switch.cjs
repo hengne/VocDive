@@ -1,5 +1,5 @@
 // Activates the default browser twice without loading a URL.
-// Uses generated audio and a sample review that expires without executing.
+// Uses generated audio to verify two app switches.
 // No microphone, desktop pixels or keystrokes. With --dock, expect two real
 // pointer clicks on the Dock. Without it all mouse input is blocked.
 const {
@@ -29,8 +29,7 @@ ArkConfig.prototype.read = async () => key;
 const plan = load("plan");
 let plays = 0,
   shots = 0,
-  sessions = 0,
-  reviewAudio = 0;
+  sessions = 0;
 const deny = () => {
   throw Error("Unexpected device access");
 };
@@ -64,7 +63,9 @@ if (dock) {
   };
 }
 const { DeepSeek } = load("deepseek");
-const { approve, reviewing, reviewCount } = load("controls/review");
+const reviewCount = () =>
+  JSON.parse(fs.readFileSync(path.join(tmp, "control-counts.json"), "utf8"))
+    .reviews ?? 0;
 const { launchRequest } = load("commands");
 const { DoubaoAsr } = load("doubao-asr");
 const connect = DoubaoAsr.prototype.connect;
@@ -74,10 +75,6 @@ DoubaoAsr.prototype.connect = function () {
 };
 const forward = DeepSeek.prototype.audio;
 DeepSeek.prototype.audio = function (bytes) {
-  if (reviewing()) {
-    assert(!Buffer.from(bytes).some((x) => x), "Audio leaked during review");
-    reviewAudio++;
-  }
   return forward.call(this, bytes);
 };
 const original = DeepSeek.prototype.ask;
@@ -103,9 +100,6 @@ function front() {
     /bundleID="(.*?)"/,
   )?.[1];
 }
-const synthetic = fs
-  .readFileSync(path.join(__dirname, "../assets/fixture.jpg"))
-  .toString("base64");
 load("main");
 async function run() {
   await app.whenReady();
@@ -169,7 +163,7 @@ async function run() {
         assert.equal(clicks, dock ? count : 0);
         assert.equal(await js("window.shots"), 0);
         assert.equal(front(), browserId);
-        assert.equal(reviewCount(), count - 1);
+        assert.equal(reviewCount(), 0);
         assert.equal(state.voice, true);
         console.log(
           "PASS",
@@ -200,28 +194,6 @@ async function run() {
       clickCount: 1,
     });
   await verify(1);
-  const monitor = new AbortController();
-  const start = Date.now();
-  const check = approve(
-    {
-      step: { action: "click", x: 500, y: 560 },
-      frame: "data:image/jpeg;base64," + synthetic,
-      signal: monitor.signal,
-    },
-    (t) => t,
-  );
-  await wait(800);
-  assert(reviewing());
-  await js("window.feed()");
-  assert.equal(await check, false);
-  assert(reviewAudio > 850);
-  assert.equal(commands.length, 1);
-  console.log(
-    "PASS. Simulated confirmation expired in",
-    Date.now() - start,
-    "ms. Silent packets",
-    reviewAudio,
-  );
   const { app: electron } = require("electron");
   electron.focus({ steal: true });
   win.show();

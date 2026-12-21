@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("sky", {
     if (
       [
         "resize",
+        "barDrag",
         "quit",
         "speechEnded",
         "stop",
@@ -36,6 +37,7 @@ contextBridge.exposeInMainWorld("sky", {
         "options",
         "permissions",
         "arkKey",
+        "profiles",
       ].includes(name)
     )
       return ipc.invoke(name, ...args);

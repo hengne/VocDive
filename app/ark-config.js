@@ -3,15 +3,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 
-const missing = "Open Settings and enter your Ark Agent Plan API key.";
+const missing = "Open Settings and enter the selected profile API key.";
 const locked =
   "Could not access the key. Check macOS Keychain access or replace the key in Settings.";
 const valid = (value) =>
   typeof value === "string" && /^[!-~]{1,1024}$/.test(value);
 
 class ArkConfig {
-  constructor(directory, storage) {
-    this.file = path.join(directory, "ark-config.json");
+  constructor(directory, storage, slot) {
+    if (slot !== undefined && !/^[a-f0-9]{64}$/.test(slot))
+      throw Error("Invalid credential slot.");
+    this.file = path.join(
+      directory,
+      slot ? "profile-key-" + slot + ".json" : "ark-config.json",
+    );
     this.storage = storage;
   }
   hasKey() {

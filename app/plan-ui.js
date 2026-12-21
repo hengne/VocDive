@@ -30,10 +30,18 @@ async function playVoice(bytes) {
   await ctx.resume();
 }
 function displayModel() {
-  $("activeModel").textContent = {
-    deepseek: "DeepSeek",
-    doubao: "Doubao Seed",
-  }[prefs.modelId];
+  $("buildVersion").textContent = prefs.version;
+  $("buildLocation").textContent =
+    `v${prefs.version}${prefs.buildNumber ? " (" + prefs.buildNumber + ")" : ""} · ${prefs.bundlePath}`;
+  $("badge").title = `VocDive ${prefs.version} · Drag to move`;
+  const current = prefs.profiles.find((p) => p.id === prefs.modelId);
+  $("activeModel").textContent =
+    current.name === "DeepSeek V4.1 Flash 1214"
+      ? "DeepSeek"
+      : current.name === "Doubao Seed Evolving"
+        ? "Doubao Seed"
+        : current.name;
+  $("activeModel").title = current.name;
   $("identity").hidden = false;
   input.readOnly = !prefs.onboarded;
   input.placeholder = prefs.onboarded ? "Describe a task…" : "Set up API key…";
@@ -75,22 +83,95 @@ function keyNote(text, error = false) {
   $("keyNote").textContent = text;
   $("keyNote").classList.toggle("error", error);
 }
+function renderProfiles() {
+  for (const [select, adapter, selected] of [
+    ["planModel", "chat-completions", prefs.modelId],
+    ["asrModel", "doubao-asr", prefs.asrId],
+    ["ttsModel", "doubao-tts", prefs.ttsId],
+    ["keyModel", null, prefs.modelId],
+  ]) {
+    const el = $(select);
+    const list = prefs.profiles.filter(
+      (p) => !adapter || adapter === p.adapter,
+    );
+    el.replaceChildren(
+      ...list.map((p) => {
+        const label =
+          select === "keyModel"
+            ? p.id
+            : list.some((other) => other !== p && other.name === p.name)
+              ? p.id + " · " + p.name
+              : p.name;
+        const option = new Option(label, p.id);
+        option.title = p.id + " · " + p.url;
+        return option;
+      }),
+    );
+    el.value = selected;
+  }
+  renderKey();
+}
+function profileFor(id) {
+  return prefs.profiles.find((p) => p.id === $(id).value);
+}
 function renderKey() {
+  const target = profileFor("keyModel");
+  const saved = target.saved;
   $("arkKey").value = "";
-  $("arkKey").placeholder = prefs.onboarded
+  $("arkKey").placeholder = saved
     ? "Paste a replacement key"
     : "Paste your API key";
-  $("keyState").textContent = prefs.onboarded ? "Saved" : "Not configured";
-  $("keyState").classList.toggle("saved", prefs.onboarded);
-  $("storeKey").textContent = prefs.onboarded ? "Replace" : "Save key";
+  $("keyState").textContent = saved ? "Saved" : "Not configured";
+  $("keyState").classList.toggle("saved", saved);
+  $("keyTarget").textContent = target.keyRef + " · " + target.url;
+  $("storeKey").textContent = saved ? "Replace" : "Save key";
   $("storeKey").disabled = true;
-  $("removeKey").hidden = !prefs.onboarded;
-  $("generalSettings").hidden = !prefs.onboarded;
+  $("removeKey").hidden = !saved;
+  $("generalSettings").hidden =
+    !profileFor("planModel").saved || !!prefs.profileError;
+  const shared = prefs.profiles.filter(
+    (p) =>
+      p.keyRef === target.keyRef &&
+      (p.keyRef === "ark" ||
+        (p.url === target.url && p.adapter === target.adapter)),
+  ).length;
   keyNote(
-    prefs.onboarded
-      ? "Encrypted on this Mac. Leave blank to keep the saved key."
-      : "VocDive encrypts your key and saves it on this Mac.",
+    prefs.profileError ||
+      (shared > 1
+        ? "Shared by " + shared + " profiles. Changes affect all of them."
+        : "Encrypted on this Mac for this endpoint."),
+    !!prefs.profileError,
   );
+  resizeBar();
+}
+for (const select of ["planModel", "asrModel", "ttsModel", "keyModel"]) {
+  $(select).onchange = () => {
+    $("keyModel").value = $(select).value;
+    renderKey();
+  };
+}
+for (const [id, action] of [
+  ["showProfiles", "show"],
+  ["reloadProfiles", "reload"],
+]) {
+  $(id).onclick = async () => {
+    if (savingKey) return;
+    try {
+      const r = await sky.invoke("profiles", action);
+      if (r.error) return keyNote(r.error, true);
+      if (r.settings) {
+        prefs = r.settings;
+        renderProfiles();
+        displayModel();
+        keyNote("Profiles reloaded. Choose models and apply.");
+      } else
+        keyNote(
+          "Edit model-profiles.json in Finder, then reload. Never paste keys in JSON.",
+        );
+    } catch {
+      keyNote("Could not load profiles.", true);
+    }
+  };
 }
 $("arkKey").oninput = () => {
   $("storeKey").disabled = savingKey || !$("arkKey").value.trim();
@@ -98,6 +179,8 @@ $("arkKey").oninput = () => {
 async function updateKey(action) {
   if (savingKey) return false;
   savingKey = true;
+  for (const id of ["planModel", "asrModel", "ttsModel", "keyModel"])
+    $(id).disabled = true;
   $("back").disabled =
     $("save").disabled =
     $("storeKey").disabled =
@@ -109,6 +192,7 @@ async function updateKey(action) {
       "arkKey",
       action,
       action === "save" ? $("arkKey").value : undefined,
+      $("keyModel").value,
     );
     $("arkKey").value = "";
     const result = await pending;
@@ -128,6 +212,8 @@ async function updateKey(action) {
     return false;
   } finally {
     savingKey = false;
+    for (const id of ["planModel", "asrModel", "ttsModel", "keyModel"])
+      $(id).disabled = false;
     $("back").disabled =
       $("save").disabled =
       $("removeKey").disabled =
@@ -149,7 +235,12 @@ $("testArk").onclick = async () => {
   button.disabled = true;
   keyNote("Testing speech and vision with a sample. No screen or microphone.");
   try {
-    const result = await sky.invoke("testArk", $("planModel").value);
+    const result = await sky.invoke(
+      "testArk",
+      $("planModel").value,
+      $("asrModel").value,
+      $("ttsModel").value,
+    );
     keyNote(result, !result.startsWith("Passed"));
   } catch {
     keyNote("Test failed. Reopen VocDive and try again.", true);
@@ -162,7 +253,7 @@ async function openSettings(problem) {
   if (voice || busy || playback || speaking) sky.send("stop");
   prefs = await sky.invoke("settings");
 
-  $("planModel").value = prefs.modelId;
+  renderProfiles();
 
   $("speak").checked = prefs.speaker;
   $("allDisplays").checked = prefs.allDisplays;
@@ -190,21 +281,27 @@ $("settings").onsubmit = async (e) => {
   e.preventDefault();
   if (savingKey) return;
   if ($("arkKey").value && !(await updateKey("save"))) return;
-  if (!prefs.onboarded) return;
+  if (!profileFor("planModel").saved || prefs.profileError) return;
   const mode = "act";
   const speaker = $("speak").checked;
   const allDisplays = $("allDisplays").checked;
-  const modelId = $("planModel").value;
+  const modelId = $("planModel").value,
+    asrId = $("asrModel").value,
+    ttsId = $("ttsModel").value;
   if (
     mode !== prefs.mode ||
     speaker !== prefs.speaker ||
     allDisplays !== prefs.allDisplays ||
+    asrId !== prefs.asrId ||
+    ttsId !== prefs.ttsId ||
     modelId !== prefs.modelId
   )
     prefs = await sky.invoke("options", {
       mode,
       speaker,
       modelId,
+      asrId,
+      ttsId,
       allDisplays,
     });
   $("back").click();

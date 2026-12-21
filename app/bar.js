@@ -23,6 +23,44 @@ function resizeBar() {
 }
 new ResizeObserver(resizeBar).observe(panel);
 
+// Capture on the whole handle so a fast drag can leave the panel. Native
+// draggable regions swallow pointer events on some frameless macOS panels.
+for (const handle of document.querySelectorAll("#command, #settings header")) {
+  let pointer = null;
+  handle.addEventListener("pointerdown", (e) => {
+    if (
+      !e.isTrusted ||
+      !e.isPrimary ||
+      e.button !== 0 ||
+      e.target.closest(
+        "button,input,textarea,select,a,label,summary,[contenteditable]",
+      )
+    )
+      return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    pointer = e.pointerId;
+    document.body.classList.add("dragging");
+    sky.send("barDrag", "start", e.screenX, e.screenY);
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (pointer !== e.pointerId || !e.isTrusted) return;
+    if (!(e.buttons & 1)) return end();
+    sky.send("barDrag", "move", e.screenX, e.screenY);
+  });
+  function end(e) {
+    if (pointer === null || (e && e.pointerId !== pointer)) return;
+    pointer = null;
+    document.body.classList.remove("dragging");
+    if (e?.type === "pointerup")
+      sky.send("barDrag", "move", e.screenX, e.screenY);
+    sky.send("barDrag", "end");
+  }
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"])
+    handle.addEventListener(type, end);
+  window.addEventListener("blur", () => end());
+}
+
 // Only state and error notices belong on the panel.
 const notice = $("notice");
 const feedback = $("feedback");
@@ -68,7 +106,7 @@ function refresh() {
     ? tr("Run command")
     : voice
       ? tr("End voice")
-      : tr("Start voice and share screenshots with Ark");
+      : tr("Start voice and share screenshots with the selected model");
   $("go").setAttribute("aria-label", $("go").title);
   $("stop").hidden = !busy && !voice && !playback && !speaking;
   const state =
@@ -94,7 +132,7 @@ function refresh() {
   $("gear").title = limited ? "Set up Mac permissions" : "Settings";
   $("dot").dataset.state = limited && !partial ? "Setup" : state;
   $("dot").title = $("state").title;
-  $("activeModel").hidden = state !== "Ready";
+  $("activeModel").hidden = state !== "Ready" || partial;
   $("identity").classList.toggle("listening", voice);
 }
 function status(text) {

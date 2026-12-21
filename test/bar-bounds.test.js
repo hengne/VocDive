@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { compact, BarBounds } = require("../app/bar-bounds");
+const { compact, BarBounds, dragPosition } = require("../app/bar-bounds");
 
 const area = { x: -1440, y: 30, width: 1440, height: 850 };
 
@@ -38,4 +38,38 @@ test("dragging Settings to another screen updates the anchor", () => {
 test("clamp to usable space on a small display", () => {
   const small = { x: 0, y: 22, width: 350, height: 514 };
   assert.deepEqual(new BarBounds().place(small, null, 800, true), small);
+});
+
+test("dragging from lower to upper display retains the pointer offset", () => {
+  const above = { x: -534, y: -1410, width: 2560, height: 1357 };
+  const offset = { x: 45, y: 24 };
+  assert.deepEqual(dragPosition(above, compact, { x: 270, y: -900 }, offset), {
+    x: 225,
+    y: -924,
+  });
+  assert.deepEqual(
+    dragPosition(above, compact, { x: -534, y: -1440 }, offset),
+    { x: -534, y: -1410 },
+  );
+  assert.deepEqual(dragPosition(above, compact, { x: 2025, y: -1 }, offset), {
+    x: 1666,
+    y: -115,
+  });
+  assert.deepEqual(dragPosition(area, compact, { x: -200, y: 830 }, offset), {
+    x: -360,
+    y: 806,
+  });
+});
+
+test("a dragged settings panel stays reachable on a smaller display", () => {
+  const small = { x: 10, y: 24, width: 420, height: 450 };
+  assert.deepEqual(
+    dragPosition(
+      small,
+      { width: 480, height: 620 },
+      { x: 300, y: 400 },
+      { x: 32, y: 28 },
+    ),
+    { x: 10, y: 24 },
+  );
 });

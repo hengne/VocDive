@@ -20,6 +20,18 @@ module.exports = async ({
   const entries = require("@electron/asar")
     .listPackage(join(root, "app.asar"))
     .map((s) => s.replaceAll("\\", "/"));
+  if (entries.some((name) => /^\/app\/controls\/review[.-]/u.test(name)))
+    throw Error("Removed action panel found in packaged files");
+  if (
+    entries.some((n) =>
+      /\/(?:profile-key-[^/]+|ark-config|model-profiles|preferences)\.json(?:\.|$)/i.test(
+        n,
+      ),
+    )
+  )
+    throw Error("Private model configuration found in package");
+  if (!entries.includes("/app/model-profiles.example.json"))
+    throw Error("The profile template is missing");
   const extra = entries.find(
     (s) => !/^\/(app|assets|node_modules|package\.json)(\/|$)/.test(s),
   );
@@ -39,9 +51,7 @@ module.exports = async ({
     "/app/gateway-url.js",
     "/app/chat-stream.js",
     "/app/controls/worker.js",
-    "/app/controls/review-preload.js",
-    "/app/controls/review.html",
-    "/app/controls/review.css",
+    "/app/controls/frame-check.js",
     "/app/controls/mac.js",
     "/app/controls/linux.js",
     "/app/controls/windows.js",

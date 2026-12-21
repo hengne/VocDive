@@ -41,3 +41,8 @@ app/app-directory.json
 # Per-user encrypted settings and atomic writes
 ark-config.json
 ark-config.json.*.tmp
+
+# User profile overrides and encrypted endpoint credentials
+model-profiles.json
+profile-key-*.json
+profile-key-*.json.*.tmp

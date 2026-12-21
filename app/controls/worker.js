@@ -1,23 +1,22 @@
-// AX calls can block on an unresponsive application. Keep them off the UI
-// thread, and retain native references only for the current observation.
-const { parentPort } = require("node:worker_threads");
+// Utility process only. A UI hit is always a cross-process query, even
+// when the top window belongs to the VocDive bar.
+const port = process.parentPort;
+const parent = Number(process.argv[2]);
+if (!port || !Number.isInteger(parent) || parent <= 0)
+  throw Error("Missing AX host");
 const adapter = require("./mac");
-parentPort.on("message", async ({ method, target, aborted }) => {
-  if (method === "close") {
-    adapter.dispose?.();
-    parentPort.close();
-    return;
-  }
+const methods = new Set([
+  "snapshot",
+  "windowState",
+  "dockAt",
+  "dock",
+  "matches",
+]);
+port.on("message", ({ data: { method, target } }) => {
   try {
-    const signal = {
-      get aborted() {
-        return Atomics.load(aborted, 0) !== 0;
-      },
-    };
-    const result =
-      !signal.aborted && (await adapter[method]({ ...target, signal }));
-    parentPort.postMessage(result);
+    const result = methods.has(method) ? adapter[method](target) : null;
+    port.postMessage(result ?? null);
   } catch {
-    parentPort.postMessage(null);
+    port.postMessage(null);
   }
 });
