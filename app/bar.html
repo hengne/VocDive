@@ -129,8 +129,8 @@
         <button id="dismiss" title="Dismiss">×</button>
       </section>
       <form id="settings" hidden>
-        <header>
-          <img src="../assets/icon.png" width="36" alt="" />
+        <header title="Drag to move Settings">
+          <img src="../assets/icon.png" width="36" alt="" draggable="false" />
           <div>
             <strong>VocDive Settings</strong>
             <small id="buildLocation"></small>
@@ -140,74 +140,93 @@
           </button>
           <button id="back" type="button" aria-label="Back">Back</button>
         </header>
-        <div class="profileTools">
-          <b>Model profiles</b
-          ><button type="button" id="showProfiles">Show JSON</button
-          ><button type="button" id="reloadProfiles">Reload</button>
-        </div>
-        <label class="modelLine">Control<select id="planModel"></select></label>
-        <label class="modelLine"
-          >Voice input<select id="asrModel"></select
-        ></label>
-        <label class="modelLine"
-          >Voice output<select id="ttsModel"></select
-        ></label>
-        <section id="keyPanel">
-          <div class="keyHeading">
-            <label for="arkKey">API key</label>
-            <span id="keyState">Not configured</span>
-            <button type="button" id="removeKey" hidden>Remove</button>
+        <div
+          id="settingsScroll"
+          tabindex="0"
+          role="region"
+          aria-label="Settings options"
+        >
+          <div class="profileTools">
+            <b>Model profiles</b
+            ><button type="button" id="showProfiles">Show JSON</button
+            ><button type="button" id="reloadProfiles">Reload</button>
           </div>
           <label class="modelLine"
-            >Key for<select id="keyModel"></select
+            >Control<select id="planModel"></select
           ></label>
-          <small id="keyTarget"></small>
-          <div class="keyRow">
-            <input
-              id="arkKey"
-              type="password"
-              placeholder="Paste your API key"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              autocorrect="off"
-              aria-describedby="keyNote"
-            />
-            <button type="button" id="storeKey" class="primary">
-              Save key
-            </button>
-          </div>
-          <small id="keyNote" role="status"></small>
-        </section>
-        <div id="generalSettings">
-          <label class="read"
-            ><input id="allDisplays" type="checkbox" />Share all displays with
-            the control model</label
-          >
-          <label class="read"
-            ><input id="speak" type="checkbox" />Read replies aloud</label
-          >
-          <small class="hint"
-            >Voice input sends audio to the selected service. Esc stops
-            control.</small
-          >
-          <div class="rightsLabel">Mac permissions</div>
-          <div id="rights">
-            <button type="button" id="mic">Microphone</button
-            ><button type="button" id="screen">Screen Recording</button
-            ><button type="button" id="input">Accessibility</button>
-          </div>
-          <small class="hint" id="settingsNote"></small>
-          <footer>
-            <button
-              type="button"
-              id="testArk"
-              title="Uses provider quota for a sample image and synthetic voice. No screen or microphone."
+          <label class="modelLine"
+            >Voice input<select id="asrModel"></select
+          ></label>
+          <label class="modelLine"
+            >Voice output<select id="ttsModel"></select
+          ></label>
+          <section id="keyPanel">
+            <div class="keyHeading">
+              <label for="arkKey">API key</label>
+              <span id="keyState">Not configured</span>
+              <button type="button" id="removeKey" hidden>Remove</button>
+            </div>
+            <label class="modelLine"
+              >Key for<select id="keyModel"></select
+            ></label>
+            <small id="keyTarget"></small>
+            <div class="keyRow">
+              <input
+                id="arkKey"
+                type="password"
+                placeholder="Paste your API key"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                autocorrect="off"
+                aria-describedby="keyNote"
+              />
+              <button type="button" id="storeKey" class="primary">
+                Save key
+              </button>
+            </div>
+            <small id="keyNote" role="status"></small>
+          </section>
+          <div id="generalSettings">
+            <label class="read"
+              ><input id="allDisplays" type="checkbox" />Share all displays with
+              the control model</label
             >
-              Test models</button
-            ><span id="shortcutLabel"></span
-            ><button id="save" class="primary">Apply</button>
-          </footer>
+            <label class="read"
+              ><input id="speak" type="checkbox" />Read replies aloud</label
+            >
+            <small class="hint"
+              >Voice input sends audio to the selected service. Esc stops
+              control.</small
+            >
+            <div class="rightsLabel">Mac permissions</div>
+            <div id="rights">
+              <button type="button" id="mic">Microphone</button
+              ><button type="button" id="screen">Screen Recording</button
+              ><button type="button" id="input">Accessibility</button>
+            </div>
+            <small class="hint" id="settingsNote"></small>
+          </div>
+        </div>
+        <footer>
+          <button
+            type="button"
+            id="testArk"
+            title="Uses provider quota for a sample image and synthetic voice. No screen or microphone."
+          >
+            Test models</button
+          ><span id="shortcutLabel"></span
+          ><button id="save" class="primary">Apply</button>
+        </footer>
+        <div id="sizeHandles" aria-hidden="true">
+          <span data-edge="n" title="Drag to resize"></span>
+          <span data-edge="s" title="Drag to resize"></span>
+          <span data-edge="w" title="Drag to resize"></span>
+          <span data-edge="e" title="Drag to resize"></span>
+          <span data-edge="nw" title="Drag to resize"></span>
+          <span data-edge="ne" title="Drag to resize"></span>
+          <span data-edge="sw" title="Drag to resize"></span>
+          <span data-edge="se" title="Drag to resize"></span>
         </div>
       </form>
     </main>

@@ -9,6 +9,12 @@ If macOS blocks the app, ask the distributor for a notarized version.
 Replacing a build with a different signature can invalidate permissions.
 Keep your current installation if you need to preserve its signing identity.
 
+SETTINGS WINDOW
+
+Drag the title, icon or blank space to move Settings. Drag any edge or
+corner to resize it. Drag the scrollbar or use the wheel to see more
+options. The title and action buttons stay in place while you scroll.
+
 CONNECT
 
 1. Open Settings. The built-in profiles share your Ark Agent Plan key.

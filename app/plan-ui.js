@@ -204,7 +204,7 @@ async function updateKey(action) {
     prefs = result.settings;
     renderKey();
     displayModel();
-    $("settings").scrollTop = 0;
+    $("settingsScroll").scrollTop = 0;
     resizeBar();
     return true;
   } catch {
@@ -261,8 +261,8 @@ async function openSettings(problem) {
   updateRights(prefs.permissions, problem);
   renderKey();
   $("settings").hidden = false;
-  $("settings").scrollTop = 0;
-  if (!prefs.onboarded) $("arkKey").focus();
+  $("settingsScroll").scrollTop = 0;
+  if (!prefs.onboarded) $("arkKey").focus({ preventScroll: true });
   $("command").hidden = true;
   $("response").hidden = true;
   resizeBar();

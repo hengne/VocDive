@@ -270,12 +270,9 @@ i:last-child {
     transform: scaleY(0.3);
   }
 }
-#response,
-#settings {
+#response {
   border-top: 1px solid var(--line);
   margin: 0 14px;
-}
-#response {
   align-items: flex-start;
   justify-content: space-between;
   gap: 4px;
@@ -457,11 +454,6 @@ i:last-child {
   margin-top: 4px;
   border-radius: 50%;
 }
-#settings {
-  padding: 15px 6px 18px;
-  max-height: 540px;
-  overflow: auto;
-}
 header,
 footer,
 .row {
@@ -613,11 +605,6 @@ footer {
   white-space: nowrap;
   margin-inline-start: auto;
   color: var(--blue);
-}
-#settings {
-  border: 0;
-  padding: 20px 7px 16px;
-  max-height: 590px;
 }
 header {
   gap: 6px;
@@ -985,10 +972,6 @@ body.collapsed #command #go {
   color: light-dark(#994209, #ffba80);
   background: #ed8a3026;
 }
-#settings {
-  padding: 18px 22px 15px;
-  overflow: auto;
-}
 #modes {
   border: none;
   margin: 19px 0 10px;
@@ -1049,12 +1032,6 @@ body.collapsed #command #go {
   font-size: 12px;
   height: auto;
 }
-#settings footer {
-  display: flex;
-  justify-content: space-between;
-  margin: 14px 8px 0;
-  padding: 8px 0;
-}
 #save {
   min-width: 82px;
 }
@@ -1078,14 +1055,6 @@ body.collapsed #command #go {
 }
 #modes label {
   padding: 5px 12px;
-}
-#settings {
-  padding-top: 15px;
-  padding-bottom: 10px;
-  max-height: 695px;
-}
-#settings footer {
-  margin-top: 8px;
 }
 
 #keyPanel {
@@ -1142,11 +1111,6 @@ body.collapsed #command #go {
   display: block;
   line-height: 1.4;
 }
-#settings footer {
-  position: sticky;
-  bottom: -10px;
-  background: var(--surface);
-}
 #generalSettings .read {
   padding: 7px 12px;
 }
@@ -1161,9 +1125,6 @@ body.collapsed #command #go {
 }
 #settings .modelLine {
   margin: 8px 0 5px;
-}
-#settings footer {
-  position: static;
 }
 
 #command #quit,
@@ -1293,4 +1254,134 @@ body.collapsed #command #stop:not([hidden]) {
   max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Keep both sets of controls visible even on a short secondary display. */
+main:has(#settings:not([hidden])) {
+  height: calc(100vh - 32px);
+}
+#settings {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 0 16px;
+  cursor: grab;
+}
+#settings header {
+  padding: 14px 5px 11px;
+  border-bottom: 1px solid var(--line);
+}
+#settings header div {
+  min-width: 0;
+}
+#buildLocation {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#settingsScroll {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 10px 14px 6px;
+  scrollbar-gutter: stable;
+}
+#settingsScroll::-webkit-scrollbar {
+  width: 14px;
+}
+#settingsScroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 65%, transparent);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 10px;
+  cursor: default;
+}
+#settingsScroll::-webkit-scrollbar-track {
+  background: var(--line);
+  border: 5px solid transparent;
+  background-clip: padding-box;
+}
+#settings footer {
+  padding: 10px 14px 14px 6px;
+  border-top: 1px solid var(--line);
+}
+#settings:has(#generalSettings[hidden]) footer {
+  display: none;
+}
+#settings :is(#arkKey, #keyTarget) {
+  cursor: text;
+  min-width: 0;
+}
+#settings :is(button, select, label) {
+  cursor: pointer;
+}
+#settings button:disabled {
+  cursor: default;
+}
+#settingsNote {
+  overflow-wrap: anywhere;
+}
+#sizeHandles {
+  position: fixed;
+  inset: 6px 10px 14px;
+  pointer-events: none;
+}
+#sizeHandles span {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+}
+[data-edge="n"],
+[data-edge="s"] {
+  height: 11px;
+  left: 28px;
+  right: 28px;
+  cursor: ns-resize;
+}
+[data-edge="w"],
+[data-edge="e"] {
+  width: 11px;
+  top: 28px;
+  bottom: 28px;
+  cursor: ew-resize;
+}
+[data-edge^="n"] {
+  top: 0;
+}
+[data-edge^="s"] {
+  bottom: 0;
+}
+[data-edge$="w"] {
+  left: 0;
+}
+[data-edge$="e"] {
+  right: 0;
+}
+[data-edge="nw"],
+[data-edge="se"],
+[data-edge="sw"],
+[data-edge="ne"] {
+  width: 28px;
+  height: 28px;
+  cursor: nwse-resize;
+}
+[data-edge="sw"],
+[data-edge="ne"] {
+  cursor: nesw-resize;
+}
+[data-edge="se"]::after {
+  content: "";
+  position: absolute;
+  width: 13px;
+  height: 13px;
+  left: 0;
+  top: 0;
+  background: linear-gradient(
+    135deg,
+    transparent 40%,
+    var(--muted) 40% 50%,
+    transparent 50% 65%,
+    var(--muted) 65% 75%,
+    transparent 75%
+  );
 }

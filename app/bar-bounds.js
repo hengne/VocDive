@@ -4,11 +4,21 @@ const compact = { width: 360, height: 62 };
 // display edge may have to shift, but closing it should undo that shift.
 // Dragging either size establishes a new anchor on the current display.
 class BarBounds {
+  remember(bounds) {
+    this.size = { width: bounds.width, height: bounds.height };
+    this.center = bounds.x + bounds.width / 2;
+    this.top = bounds.y;
+    this.last = bounds;
+  }
   place(area, current, height, settings = false) {
-    const width = Math.min(area.width, settings ? 480 : compact.width);
+    const width = Math.min(
+      area.width,
+      settings ? (this.size?.width ?? 480) : compact.width,
+    );
+    if (settings && this.size) height = this.size.height;
     height = Math.min(
       area.height,
-      670,
+      settings ? area.height : 670,
       Math.max(compact.height, Math.ceil(height)),
     );
     if (!current) {
@@ -43,4 +53,24 @@ function dragPosition(area, size, point, offset) {
     y: clamp(point.y - offset.y, area.y, area.height - size.height),
   };
 }
-module.exports = { compact, BarBounds, dragPosition };
+// Resize relative to the initial mouse down so the opposite edges stay put.
+function resizeSettings(area, start, edge, dx, dy) {
+  const clamp = (n, min, max) => Math.min(max, Math.max(min, Math.round(n)));
+  let { x, y, width, height } = start;
+  const right = x + width,
+    bottom = y + height;
+  if (edge.includes("w")) {
+    x = clamp(x + dx, area.x, Math.max(area.x, right - 440));
+    width = right - x;
+  }
+  if (edge.includes("e"))
+    width = clamp(width + dx, 440, area.x + area.width - x);
+  if (edge.includes("n")) {
+    y = clamp(y + dy, area.y, Math.max(area.y, bottom - 360));
+    height = bottom - y;
+  }
+  if (edge.includes("s"))
+    height = clamp(height + dy, 360, area.y + area.height - y);
+  return { x, y, width, height };
+}
+module.exports = { compact, BarBounds, dragPosition, resizeSettings };

@@ -14,46 +14,57 @@ const video = document.createElement("video");
 video.muted = true;
 const panel = document.querySelector("main");
 function resizeBar() {
+  // Settings fills the window. Never feed the resized viewport back into placement.
+  if (!$("settings").hidden)
+    return sky.send("resize", $("generalSettings").hidden ? 540 : 780, true);
   const style = getComputedStyle(panel);
   const height =
     panel.offsetHeight +
     parseFloat(style.marginTop) +
     parseFloat(style.marginBottom);
-  sky.send("resize", height, !$("settings").hidden);
+  sky.send("resize", height, false);
 }
 new ResizeObserver(resizeBar).observe(panel);
 
 // Capture on the whole handle so a fast drag can leave the panel. Native
 // draggable regions swallow pointer events on some frameless macOS panels.
-for (const handle of document.querySelectorAll("#command, #settings header")) {
+for (const handle of document.querySelectorAll("#command, #settings")) {
   let pointer = null;
   handle.addEventListener("pointerdown", (e) => {
     if (
       !e.isTrusted ||
       !e.isPrimary ||
       e.button !== 0 ||
+      (e.target === $("settingsScroll") && e.offsetX >= e.target.clientWidth) ||
       e.target.closest(
-        "button,input,textarea,select,a,label,summary,[contenteditable]",
+        "#keyTarget,button,input,textarea,select,a,label,summary,[contenteditable]",
       )
     )
       return;
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     pointer = e.pointerId;
-    document.body.classList.add("dragging");
-    sky.send("barDrag", "start", e.screenX, e.screenY);
+    const edge = e.target.dataset.edge;
+    document.body.classList.toggle("dragging", !edge);
+    sky.send(
+      "barDrag",
+      "start",
+      Math.round(e.screenX),
+      Math.round(e.screenY),
+      edge,
+    );
   });
   handle.addEventListener("pointermove", (e) => {
     if (pointer !== e.pointerId || !e.isTrusted) return;
     if (!(e.buttons & 1)) return end();
-    sky.send("barDrag", "move", e.screenX, e.screenY);
+    sky.send("barDrag", "move", Math.round(e.screenX), Math.round(e.screenY));
   });
   function end(e) {
     if (pointer === null || (e && e.pointerId !== pointer)) return;
     pointer = null;
     document.body.classList.remove("dragging");
     if (e?.type === "pointerup")
-      sky.send("barDrag", "move", e.screenX, e.screenY);
+      sky.send("barDrag", "move", Math.round(e.screenX), Math.round(e.screenY));
     sky.send("barDrag", "end");
   }
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"])

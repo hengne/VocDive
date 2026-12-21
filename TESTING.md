@@ -31,7 +31,7 @@ swiftc voc/DragGesture.swift -o voc/drag-gesture
 node_modules/.bin/electron voc/drag-check.cjs
 ```
 
-The test checks an inactive panel, the grip, icon, version, status line, Settings header, input focus and collapse/expand behavior. It verifies the panel position after release and resize. It does not verify desktop control permissions for an installed build.
+The test checks an inactive panel, the grip, icon, version, status line, Settings header, input focus and collapse/expand behavior. It drags the scrollbar to the last line in a short window, checks that the footer remains clickable, resizes from opposite corners and a side, moves between displays and reopens Settings to check the saved session size. Pass an app bundle path to drag-check.cjs to load its packaged resources. It does not verify desktop control permissions for an installed build.
 
 ## Switching and continuous speech
 

@@ -6,6 +6,12 @@ Control your Mac with voice or text. Choose separate profiles for control, voice
 
 ## Version 0.2.0
 
+[Download the Apple silicon preview](https://github.com/hengne/VocDive/releases/download/v0.2.0-preview.2/VocDive-0.2.0-macOS-arm64.dmg) · [Pre-release notes and checksum](https://github.com/hengne/VocDive/releases/tag/v0.2.0-preview.2)
+
+Preview 2 (build 1201) requires macOS 13 or later. It is ad hoc signed and has no Apple notarization. macOS may block it. Replacing a differently signed build can invalidate privacy permissions and Keychain access.
+
+Drag the Settings title, icon or empty space to move the window. Drag any edge or corner to resize it. The diagonal grip marks the bottom right corner. The middle section scrolls independently. The window keeps your chosen size until you quit.
+
 [Model profile guide](MODEL-PROFILES.md) · [JSON template](app/model-profiles.example.json)
 
 Open Settings and choose **Show JSON** to add or duplicate a model. Set its URL, model ID, parameters and key reference, then choose **Reload**. Save real keys in Settings only. Ark defaults remain available.

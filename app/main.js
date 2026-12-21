@@ -84,7 +84,12 @@ async function profileKeys(chatId, voiceId, speechId, checkAll = false) {
 let credentials,
   editingKey = false;
 const { permissions, requestMicrophone } = require("./permissions");
-const { compact, BarBounds, dragPosition } = require("./bar-bounds");
+const {
+  compact,
+  BarBounds,
+  dragPosition,
+  resizeSettings,
+} = require("./bar-bounds");
 const { Visibility, watchActiveWindow } = require("./visibility");
 const { Guard, isRoutineLaunch } = require("./controls/guard");
 const {
@@ -569,7 +574,7 @@ function position(height) {
 }
 let miniMoved = false;
 let grab = null;
-ipcMain.on("barDrag", (event, phase, x, y) => {
+ipcMain.on("barDrag", (event, phase, x, y, edge) => {
   if (
     !bar ||
     bar.isDestroyed() ||
@@ -584,12 +589,52 @@ ipcMain.on("barDrag", (event, phase, x, y) => {
   if (!Number.isSafeInteger(x) || !Number.isSafeInteger(y)) return;
   const bounds = bar.getBounds();
   if (phase === "start") {
-    grab = { x: x - bounds.x, y: y - bounds.y };
+    grab = null;
+    if (edge) {
+      if (
+        !showingSettings ||
+        collapsed ||
+        typeof edge !== "string" ||
+        !/^(n|s|e|w|ne|nw|se|sw)$/.test(edge)
+      )
+        return;
+      grab = {
+        edge,
+        x,
+        y,
+        bounds,
+        area: screen.getDisplayMatching(bounds).workArea,
+      };
+    } else grab = { x: x - bounds.x, y: y - bounds.y };
     return;
   }
   if (phase !== "move" || !grab) return;
   const point = { x, y };
   const area = screen.getDisplayNearestPoint(point).workArea;
+  if (grab.edge) {
+    if (!showingSettings || collapsed) return;
+    const next = resizeSettings(
+      grab.area,
+      grab.bounds,
+      grab.edge,
+      x - grab.x,
+      y - grab.y,
+    );
+    layout.remember(next);
+    bar.setBounds(next, false);
+    return;
+  }
+  if (
+    showingSettings &&
+    (bounds.width > area.width || bounds.height > area.height)
+  ) {
+    const size = {
+      width: Math.min(bounds.width, area.width),
+      height: Math.min(bounds.height, area.height),
+    };
+    bar.setBounds({ ...size, ...dragPosition(area, size, point, grab) }, false);
+    return;
+  }
   const next = dragPosition(area, bounds, point, grab);
   if (next.x === bounds.x && next.y === bounds.y) return;
   bar.setPosition(next.x, next.y, false);
@@ -1556,6 +1601,7 @@ ipcMain.on("resize", (event, height, settings) => {
     typeof settings !== "boolean"
   )
     return;
+  if (settings !== showingSettings) grab = null;
   showingSettings = settings;
   if (!settings) arkCheck?.abort();
   if (collapsed) {

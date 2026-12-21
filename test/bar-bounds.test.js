@@ -73,3 +73,40 @@ test("a dragged settings panel stays reachable on a smaller display", () => {
     { x: 10, y: 24 },
   );
 });
+
+const { resizeSettings } = require("../app/bar-bounds");
+
+test("Settings resizes from all edges and corners, including negative display coordinates", () => {
+  const start = { x: -900, y: 130, width: 480, height: 620 };
+  for (const edge of ["n", "ne", "e", "se", "s", "sw", "w", "nw"]) {
+    const next = resizeSettings(area, start, edge, 20, 40);
+    assert.equal(next.x, start.x + (edge.includes("w") ? 20 : 0));
+    assert.equal(next.y, start.y + (edge.includes("n") ? 40 : 0));
+    assert.equal(next.x + next.width, -420 + (edge.includes("e") ? 20 : 0));
+    assert.equal(next.y + next.height, 750 + (edge.includes("s") ? 40 : 0));
+  }
+  assert.deepEqual(resizeSettings(area, start, "nw", 900, 900), {
+    x: -860,
+    y: 390,
+    width: 440,
+    height: 360,
+  });
+  assert.deepEqual(resizeSettings(area, start, "se", 900, 900), {
+    x: -900,
+    y: 130,
+    width: 900,
+    height: 750,
+  });
+});
+
+test("Settings keeps a manual size across redraws and reopening without resizing the command bar", () => {
+  const bar = new BarBounds();
+  const original = bar.place(area, null, 760, true);
+  assert.equal(original.height, 760);
+  const resized = resizeSettings(area, original, "se", 110, -220);
+  bar.remember(resized);
+  assert.deepEqual(bar.place(area, resized, 760, true), resized);
+  const small = bar.place(area, resized, 62);
+  assert.equal(small.width, 360);
+  assert.deepEqual(bar.place(area, small, 760, true), resized);
+});
